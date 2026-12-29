@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Expresso">
+<meta name="apple-mobile-web-app-title" content="Mole Café">
 <meta name="theme-color" content="#F6B9C9">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>Diário do Expresso</title>
+<title>Mole Café</title>
 <style>
   :root{
     --bg:#FFFFFF; --card:#FFFFFF; --ink:#111111; --muted:#5F5F5F; --line:#E4E4E4;
@@ -858,7 +858,7 @@ async function deliver(blob,name){
 }
 $('#bkSave').onclick=async()=>{
   const data={ app:'diario-expresso', version:1, exportedAt:new Date().toISOString(), cafes, shots };
-  const ok=await deliver(new Blob([JSON.stringify(data)],{type:'application/json'}),`diario-expresso-${stamp()}.json`);
+  const ok=await deliver(new Blob([JSON.stringify(data)],{type:'application/json'}),`mole-cafe-${stamp()}.json`);
   if(ok){ try{ LS.set('lastBackup',new Date().toISOString()); }catch(_){} renderBk(); }
 };
 $('#bkCsv').onclick=()=>{
@@ -867,7 +867,7 @@ $('#bkCsv').onclick=()=>{
     ['cesta',s=>s.basket],['preparo',s=>s.prep],['fluxo',s=>s.flow],['defeitos',s=>s.defects],['bebida',s=>s.drink],['obs',s=>s.notes]];
   const cell=v=>{ v=v==null?'':Array.isArray(v)?v.join(', '):String(v); if(/^[=+\-@]/.test(v)&&isNaN(v)) v="'"+v; if(typeof v==='string'&&/^\d+\.\d+$/.test(v)) v=v.replace('.',','); return /[;"\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
   const csv='﻿'+[cols.map(c=>c[0]).join(';'),...shots.map(s=>cols.map(c=>cell(c[1](s))).join(';'))].join('\r\n');
-  deliver(new Blob([csv],{type:'text/csv'}),`diario-expresso-${stamp()}.csv`);
+  deliver(new Blob([csv],{type:'text/csv'}),`mole-cafe-${stamp()}.csv`);
 };
 function afterRestore(){
   LS.set('cafes',cafes); LS.set('shots',shots);
@@ -888,7 +888,7 @@ $('#bkFile').onchange=async e=>{
   if(d&&Array.isArray(d.cafes)&&Array.isArray(d.shots)){ d.cafes=d.cafes.map(cleanCafe).filter(Boolean); d.shots=d.shots.map(cleanShot).filter(Boolean); }
   const ask=$('#bkAsk'); ask.hidden=false;
   if(!d||d.app!=='diario-expresso'||!Array.isArray(d.cafes)||!Array.isArray(d.shots)){
-    ask.innerHTML='<b>Esse arquivo não é um backup do Diário do Expresso.</b><span>Escolha o arquivo .json salvo pelo botão "Salvar backup".</span>'; return;
+    ask.innerHTML='<b>Esse arquivo não é um backup do Mole Café.</b><span>Escolha o arquivo .json salvo pelo botão "Salvar backup".</span>'; return;
   }
   const newC=d.cafes.filter(c=>!cafes.some(x=>x.id===c.id)).length, newS=d.shots.filter(s=>!shots.some(x=>x.id===s.id)).length;
   ask.innerHTML=`<b>Backup de ${d.exportedAt?new Date(d.exportedAt).toLocaleDateString('pt-BR'):'data desconhecida'}</b>
