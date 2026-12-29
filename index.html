@@ -1,0 +1,917 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Expresso">
+<meta name="theme-color" content="#F6B9C9">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Diário do Expresso</title>
+<style>
+  :root{
+    --bg:#FFFFFF; --card:#FFFFFF; --ink:#111111; --muted:#5F5F5F; --line:#E4E4E4;
+    --pink:#F6B9C9; --pink-soft:#FBE3EA; --pink-deep:#D9577F;
+    --brand:#111111; --brand-soft:#FBE3EA; --ok:#1F7A45; --warn:#B4600F; --bad:#B23A3A;
+    --r:14px; --f:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+    --fd:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  [hidden]{display:none!important}
+  html,body{margin:0;overflow-x:clip;background:var(--bg);color:var(--ink);font:16px/1.4 var(--f)}
+  button,label{touch-action:manipulation}
+  .wrap{max-width:620px;margin:0 auto;padding:0 16px calc(env(safe-area-inset-bottom) + 110px)}
+  header{background:var(--pink);margin:0 -16px 18px;padding:calc(env(safe-area-inset-top) + 28px) 20px 22px;border-radius:0 0 28px 28px}
+  @media(min-width:653px){header{margin-left:calc(50% - 50vw);margin-right:calc(50% - 50vw);padding-left:calc(50vw - 50% + 16px);padding-right:calc(50vw - 50% + 16px)}}
+  header h1{font:900 40px/1 var(--fd);margin:0;letter-spacing:-1.5px}
+  header small{display:inline-block;margin-top:10px;background:#fff;color:var(--ink);font:700 13px/1 var(--f);padding:7px 10px;border-radius:8px}
+  header small::first-letter{text-transform:uppercase}
+  .card{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
+  .label{font:900 20px/1.1 var(--fd);letter-spacing:-.4px;color:var(--ink);margin:0 0 12px}
+  .row{display:flex;gap:12px}
+  .row>*{flex:1;min-width:0}
+
+  /* café */
+  .cafe{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:0;text-align:left;font:inherit;color:inherit}
+  .cafe .ico{width:52px;height:52px;border-radius:12px;background:var(--pink-soft);display:grid;place-items:center;font-size:26px}
+  .cafe b{display:block;font:900 20px/1.15 var(--fd);letter-spacing:-.3px}
+  .cafe span{color:var(--muted);font-size:14px}
+  .cafe .chev{margin-left:auto;color:var(--ink);font-size:24px;font-weight:700}
+  .last{margin-top:14px;padding:10px 10px 10px 14px;background:var(--pink-soft);border-radius:10px;font-size:14px;color:var(--ink);display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .last button{border:0;background:var(--ink);color:#fff;font:700 14px/1 var(--f);padding:8px 16px;min-height:44px;border-radius:999px;flex:none}
+
+  /* segmented */
+  .seg{display:flex;gap:8px}
+  .seg button{flex:1;border:1.5px solid var(--line);background:#fff;font:800 16px/1 var(--f);color:var(--ink);padding:11px 6px;min-height:48px;border-radius:999px}
+  .seg button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+
+  /* stepper */
+  .stepper{display:flex;align-items:center;justify-content:space-between;border:1.5px solid var(--line);border-radius:999px;padding:3px}
+  .stepper button{width:46px;height:46px;border:0;border-radius:50%;background:none;font:500 26px/1 var(--f);color:var(--ink)}
+  .stepper button:active{background:var(--pink-soft)}
+  .stepper input{width:100%;min-width:0;border:0;background:none;text-align:center;font:900 28px/1 var(--fd);color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .stepper input:focus{outline:none}
+  .stepper:focus-within{border-color:var(--ink)}
+  .unit{font-size:13px;color:var(--muted);text-align:center;margin-top:6px}
+
+  .ratio{margin-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;color:var(--muted)}
+  .ratio b{font:900 24px/1 var(--fd);color:var(--ink)}
+  .pill{font:700 12px/1 var(--f);padding:6px 9px;border-radius:7px}
+  .pill.ok{background:var(--pink-soft);color:var(--ink)} .pill.warn{background:var(--ink);color:#fff}
+
+  /* toggle */
+  .toggle{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .toggle p{margin:0;font-weight:700} .toggle small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+  .sw{position:relative;width:51px;height:31px;flex:none}
+  .sw input{opacity:0;width:0;height:0}
+  .sw i{position:absolute;inset:0;background:#E4E4E4;border-radius:999px;transition:.2s}
+  .sw i:after{content:"";position:absolute;width:27px;height:27px;left:2px;top:2px;background:#fff;border-radius:50%;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:.2s}
+  .sw input:checked+i{background:var(--ink)}
+  .sw input:checked+i:after{transform:translateX(20px)}
+
+  /* sabor */
+  .taste{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .taste button{position:relative;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:14px 4px;font:800 15px/1.2 var(--f);color:var(--ink)}
+  .taste button span{display:block;font-size:28px;margin-bottom:6px}
+  .taste button.on{border-color:var(--ink);background:var(--pink-soft)}
+  .taste button.on:after{content:"✓";position:absolute;top:-8px;right:-8px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font:800 13px/24px var(--f)}
+  .stars{display:flex;justify-content:center;gap:4px;margin-top:14px}
+  .stars button{border:0;background:none;font-size:36px;line-height:1;color:#DADADA;padding:2px;min-width:44px;min-height:44px}
+  .stars button.on{color:var(--pink-deep)}
+
+  /* detalhes */
+  details.card{padding:0}
+  details summary{list-style:none;padding:16px;font:900 20px/1.1 var(--fd);letter-spacing:-.4px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;min-height:56px}
+  details summary::-webkit-details-marker{display:none}
+  details summary:after{content:"+";width:32px;height:32px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font:600 22px/1 var(--f)}
+  details[open] summary:after{content:"−"}
+  .det{padding:0 16px 16px}
+  .det h3{font:800 16px/1.2 var(--fd);color:var(--ink);margin:22px 0 10px;padding-top:16px;border-top:1.5px solid var(--line)}
+  .det h3:first-child{margin-top:0;padding-top:0;border-top:0}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chips button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:9px 14px;min-height:44px;font:600 14px/1 var(--f);color:var(--ink)}
+  .chips button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .field{display:flex;justify-content:space-between;align-items:center;padding:6px 0;gap:12px}
+  .field input[type=number]{width:96px;min-height:44px;padding:10px 14px;border:1.5px solid var(--line);border-radius:999px;font:700 16px var(--f);text-align:right}
+  .scale{display:grid;grid-template-columns:96px 1fr 24px;align-items:center;gap:10px;padding:0;min-height:44px;font-size:15px;font-weight:600}
+  .scale input{width:100%;height:44px;margin:0;accent-color:var(--ink)}
+  .scale output{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+  textarea{width:100%;min-height:80px;border:1.5px solid var(--line);border-radius:12px;padding:12px;font:inherit;resize:vertical}
+  .photo{display:flex;align-items:center;gap:12px}
+  .photo label{display:inline-flex;align-items:center;border:1.5px dashed var(--ink);border-radius:999px;padding:10px 16px;min-height:44px;color:var(--ink);font-weight:700}
+  .photo img{width:64px;height:64px;object-fit:cover;border-radius:12px}
+
+  /* salvar */
+  .bar{position:fixed;left:0;right:0;bottom:0;padding:16px 16px calc(env(safe-area-inset-bottom) + 12px);background:linear-gradient(transparent,#fff 35%)}
+  .bar button{display:block;width:100%;max-width:588px;margin:0 auto;border:0;border-radius:999px;background:var(--ink);color:#fff;font:800 18px/1 var(--f);padding:19px}
+  .bar button:disabled{background:#EDEDED;color:var(--muted);border:1.5px solid var(--line)}
+
+  /* sheets */
+  .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:flex-end;justify-content:center;z-index:10}
+  .sheet-bg.show{display:flex}
+  .sheet{background:#fff;width:100%;max-width:620px;border-radius:24px 24px 0 0;padding:22px 16px calc(env(safe-area-inset-bottom) + 20px);max-height:88vh;overflow:auto;animation:up .25s ease}
+  @keyframes up{from{transform:translateY(40px);opacity:0}}
+  .sheet h2{margin:0 0 16px;font:900 28px/1 var(--fd);letter-spacing:-.8px}
+  .list button{display:flex;width:100%;justify-content:space-between;align-items:center;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:14px;margin-bottom:8px;font:inherit;text-align:left;color:inherit;min-height:56px}
+  .list button b{font-weight:800}
+  .list button.on{border-color:var(--ink);background:var(--pink-soft)}
+  .list small{color:var(--muted)}
+  .list button.on>span{font-size:0;width:26px;height:26px;flex:none;border-radius:50%;background:var(--ink);display:grid;place-items:center}
+  .list button.on>span:after{content:"✓";font:800 14px/1 var(--f);color:#fff}
+  .form input,.form select{width:100%;min-height:48px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;font:inherit;background:#fff;margin-bottom:10px;color:var(--ink);-webkit-appearance:none;appearance:none}
+  .form select{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23111' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center;padding-right:36px}
+  .form input[type=date]{display:block;text-align:left}
+  .form label{font-size:13px;font-weight:700;display:block;margin:0 0 4px 2px}
+  .btn{display:block;width:100%;border:0;border-radius:999px;padding:17px;font:800 17px/1 var(--f);background:var(--ink);color:#fff;margin-top:6px}
+  .btn.ghost{background:#fff;color:var(--ink);border:1.5px solid var(--ink)}
+
+  /* resultado: tela rosa estilo "Approved!" */
+  #resSheet{align-items:stretch}
+  #resSheet .sheet{background:var(--pink);max-width:none;max-height:none;height:100%;border-radius:0;display:flex;flex-direction:column;overflow:auto;padding:calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 24px)}
+  #resSheet .sheet>*{width:100%;max-width:560px;margin-left:auto;margin-right:auto}
+  #resSheet .sheet>.check{width:64px}
+  #resSheet .sheet>:first-child{margin-top:auto} #resSheet .sheet>:last-child{margin-bottom:auto}
+  .result h2{text-align:center;margin:0 0 18px}
+  .result .check{width:64px;height:64px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font:800 30px/1 var(--f);margin:0 auto 14px}
+  .result .big{text-align:center;padding:0 0 20px}
+  .result .big b{display:block;font:900 44px/1 var(--fd);letter-spacing:-1.5px;font-variant-numeric:tabular-nums}
+  .result .big div{margin-top:8px;font-weight:600}
+  .tip{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px}
+  .tip b{display:block;margin-bottom:4px;font:900 19px/1.2 var(--fd);letter-spacing:-.3px}
+  .muted{color:var(--muted);font-size:14px}
+  .det p.muted{color:var(--ink);font-weight:800}
+  .result .muted{color:var(--ink);opacity:.7}
+
+  /* histórico */
+  header .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+  .hbtn{border:0;background:var(--ink);color:#fff;font:800 14px/1 var(--f);padding:0 16px;min-height:44px;border-radius:999px;flex:none}
+  #histSheet{align-items:stretch}
+  #histSheet .sheet{max-width:none;max-height:none;height:100%;border-radius:0;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+  #histSheet .sheet>*{max-width:588px;margin-left:auto;margin-right:auto}
+  .back{border:0;background:none;width:100%;text-align:left;font:800 17px/1 var(--f);color:var(--ink);padding:0;min-height:44px;display:block}
+  .filters{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+  .chips.scroll{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+  .chips.scroll button{flex:none}
+  .best{background:var(--pink);border-radius:var(--r);padding:16px;margin-bottom:20px}
+  .best small{font:800 13px/1 var(--f);text-transform:uppercase;letter-spacing:.4px}
+  .best b{display:block;font:900 30px/1 var(--fd);letter-spacing:-1px;margin:8px 0 4px;font-variant-numeric:tabular-nums}
+  .best p{margin:0 0 12px;font-weight:600}
+  .day{font:900 18px/1 var(--fd);letter-spacing:-.3px;margin:22px 0 10px}
+  .shot{border:1.5px solid var(--line);border-radius:var(--r);margin-bottom:8px}
+  .shot summary{list-style:none;display:flex;gap:12px;align-items:center;padding:12px 14px;min-height:64px;cursor:pointer}
+  .shot summary::-webkit-details-marker{display:none}
+  .shot summary:after{content:"›";width:auto;height:auto;background:none;color:var(--muted);font:700 22px/1 var(--f);transition:transform .2s}
+  .shot[open] summary:after{content:"›";transform:rotate(90deg)}
+  .shot summary{font:inherit;letter-spacing:0}
+  .shot[open]{border-color:var(--ink)}
+  .shot .emo{font-size:26px;width:40px;height:40px;display:grid;place-items:center;background:var(--pink-soft);border-radius:10px;flex:none}
+  .shot .main{flex:1;min-width:0}
+  .shot .main b{font:900 19px/1.1 var(--fd);letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+  .shot .main span{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .shot .rt{text-align:right;flex:none;font-size:13px;color:var(--muted)}
+  .shot .rt i{display:block;font-style:normal;color:var(--pink-deep);font-size:14px;letter-spacing:1px}
+  .shot .more{padding:0 14px 14px;font-size:14px}
+  .shot .more dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0 0 12px}
+  .shot .more dt{color:var(--muted)} .shot .more dd{margin:0;font-weight:600}
+  .shot .more img{width:100%;max-height:240px;object-fit:cover;border-radius:12px;margin-bottom:12px}
+  .shot .acts{display:flex;gap:8px}
+  .shot .acts button{flex:1;min-height:44px;border-radius:999px;font:800 14px/1 var(--f);border:1.5px solid var(--ink);background:#fff;color:var(--ink)}
+  .shot .acts button.del{border-color:var(--line);color:var(--bad)}
+  .empty{text-align:center;padding:40px 12px;color:var(--muted)}
+  .empty b{display:block;font:900 22px/1.2 var(--fd);color:var(--ink);margin-bottom:6px}
+  /* cafés */
+  .crow{display:flex;align-items:stretch;border:1.5px solid var(--line);border-radius:12px;margin-bottom:8px;background:#fff}
+  .crow.on{border-color:var(--ink);background:var(--pink-soft)}
+  .list .crow button{border:0;margin:0;background:none;border-radius:12px}
+  .list .crow .pick{flex:1;min-width:0}
+  .list .crow .edit{flex:none;width:auto;padding:0 16px;font:800 14px/1 var(--f);color:var(--ink);border-left:1.5px solid var(--line);border-radius:0 12px 12px 0}
+  .crow .pill{vertical-align:2px;margin-left:4px}
+  .crow.on .pill.ok{background:#fff}
+  #cafeDone .det{padding:0 12px 12px}
+  .cstats{display:flex;gap:8px;margin-bottom:16px}
+  .cstats div{flex:1;background:var(--pink-soft);border-radius:12px;padding:12px 8px;text-align:center;font-size:13px;color:var(--muted)}
+  .cstats b{display:block;font:900 22px/1 var(--fd);color:var(--ink);margin-bottom:4px;font-variant-numeric:tabular-nums}
+  .form .seg button{min-height:48px}
+  .linkdel{display:block;width:100%;border:0;background:none;color:var(--bad);font:700 15px/1 var(--f);min-height:44px;margin-top:10px}
+  .toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 92px);max-width:588px;margin:0 auto;background:var(--ink);color:#fff;border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:30;font-weight:700;animation:up .2s ease}
+  .toast button{border:0;background:var(--pink);color:var(--ink);font:800 14px/1 var(--f);padding:0 16px;min-height:44px;border-radius:10px}
+  /* comparar */
+  .htitle{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+  .htitle h2{margin:0}
+  .selhint{margin:-6px 0 14px;font-weight:700}
+  .selmode .shot summary:after{content:"";width:26px;height:26px;border-radius:50%;border:2px solid var(--line);transform:none}
+  .selmode .shot.picked{border-color:var(--ink);background:var(--pink-soft)}
+  .selmode .shot.picked summary:after{content:"✓";background:var(--ink);border-color:var(--ink);color:#fff;display:grid;place-items:center;font:800 14px/1 var(--f)}
+  #histSheet .sheet{padding-bottom:calc(env(safe-area-inset-bottom) + 110px)}
+  .cmpbar{position:fixed;left:0;right:0;bottom:0;padding:16px 16px calc(env(safe-area-inset-bottom) + 12px);background:linear-gradient(transparent,#fff 35%)}
+  .cmpbar .btn{max-width:588px;margin:0 auto}
+  .cmpbar .btn:disabled{background:#EDEDED;color:var(--muted);border:1.5px solid var(--line)}
+  #cmpSheet{align-items:stretch}
+  #cmpSheet .sheet{max-width:none;max-height:none;height:100%;border-radius:0;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+  #cmpSheet .sheet>*{max-width:588px;margin-left:auto;margin-right:auto}
+  .cheads{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+  .chead{border:1.5px solid var(--line);border-radius:12px;padding:12px}
+  .chead:last-child{border-color:var(--ink)}
+  .chead small{display:block;font:800 12px/1 var(--f);text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin-bottom:6px}
+  .chead b{display:block;font:900 16px/1.2 var(--fd)} .chead span{font-size:13px;color:var(--muted)}
+  .cmpsum li b{display:inline;font:800 16px/1.4 var(--f);letter-spacing:0;margin:0}
+  .cmpsum ul{margin:8px 0 0;padding-left:18px} .cmpsum li{margin-bottom:4px}
+  .cmpsum .cres{margin:12px 0 0;font-weight:800}
+  .cmpsum .verd{margin:14px 0 0;background:#fff;border-radius:10px;padding:12px;font-weight:600}
+  .cmpt{margin-top:22px}
+  .ctable{border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
+  .crow2{display:grid;grid-template-columns:30% 1fr 1fr;gap:8px;padding:11px 12px;border-top:1.5px solid var(--line);font-size:14px;align-items:baseline}
+  .crow2:first-child{border-top:0}
+  .crow2 span{color:var(--muted)} .crow2 b{font-weight:700;overflow-wrap:anywhere}
+  .crow2.diff{background:var(--pink-soft)} .crow2.diff b:last-child{font-weight:900}
+  .acts2{display:flex;gap:8px;margin-top:20px} .acts2 .btn{margin:0}
+  /* backup */
+  .bkentry{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:24px;border:1.5px solid var(--line);background:#fff;border-radius:var(--r);padding:14px 16px;min-height:60px;font:inherit;color:var(--ink);text-align:left}
+  .bkentry b{display:block;font:900 18px/1.1 var(--fd)} .bkentry small{color:var(--muted);font-size:13px}
+  .bkentry i{font-style:normal;font-size:22px;font-weight:700}
+  .bkentry.late{border-color:var(--ink);background:var(--pink-soft)} .bkentry.late small{color:var(--ink);font-weight:700}
+  .selmode~.bkentry{display:none}
+  .bkcard{background:var(--pink-soft);border-radius:12px;padding:14px;margin-bottom:10px}
+  .bkcard b{display:block;font:900 18px/1.2 var(--fd)} .bkcard span{font-size:14px;color:var(--muted)}
+  .bkcard.late{background:var(--pink)} .bkcard.late span{color:var(--ink);font-weight:700}
+  .bkwhy{margin:0 0 14px}
+  .bkt{margin-top:24px}
+  .bkfile{text-align:center;cursor:pointer}
+  .bkask{margin-top:12px;border:1.5px solid var(--ink);border-radius:12px;padding:14px}
+  .bkask b{display:block;margin-bottom:4px} .bkask span{display:block;font-size:14px;color:var(--muted);margin-bottom:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="top"><h1>Nova dose</h1><button class="hbtn" id="histBtn">Histórico</button></div>
+    <small id="today"></small>
+  </header>
+
+  <!-- Café -->
+  <div class="card">
+    <button class="cafe" id="cafeBtn">
+      <div class="ico">☕</div>
+      <div><b id="cafeName">Escolher café</b><span id="cafeMeta">toque para cadastrar</span></div>
+      <div class="chev">›</div>
+    </button>
+    <div class="last" id="last" hidden></div>
+  </div>
+
+  <!-- Quem -->
+  <div class="card">
+    <p class="label">Quem está tirando</p>
+    <div class="seg" id="who">
+      <button data-v="Naru">Naru</button>
+      <button data-v="Marco">Marco</button>
+    </div>
+    <p class="label" style="margin-top:18px">Dose do dia</p>
+    <div class="seg" id="seq">
+      <button data-v="1">1ª</button>
+      <button data-v="2">2ª</button>
+      <button data-v="3">3ª ou +</button>
+    </div>
+    <p class="unit" id="seqHint" style="text-align:left;margin-top:8px"></p>
+  </div>
+
+  <!-- Moagem + RDT -->
+  <div class="card">
+    <div class="step">
+      <p class="label">Moagem · Blade R3</p>
+      <div class="stepper" data-k="clicks" data-step="1" data-min="0" data-max="200">
+        <button>−</button><input inputmode="numeric" id="clicks"><button>+</button>
+      </div>
+      <div class="unit">cliques</div>
+    </div>
+    <label class="toggle" style="margin-top:16px">
+      <p>Borrifou água no grão<small>RDT · evita o pó grudar no moedor</small></p>
+      <span class="sw"><input type="checkbox" id="rdt" checked><i></i></span>
+    </label>
+  </div>
+
+  <!-- Extração -->
+  <div class="card">
+    <p class="label">Extração · leitura da balança</p>
+    <div class="row">
+      <div class="step">
+        <div class="stepper" data-k="dose" data-step="0.1" data-min="0" data-max="30">
+          <button>−</button><input inputmode="decimal" id="dose"><button>+</button>
+        </div>
+        <div class="unit">dose (g)</div>
+      </div>
+      <div class="step">
+        <div class="stepper" data-k="yield" data-step="0.5" data-min="0" data-max="120">
+          <button>−</button><input inputmode="decimal" id="yield"><button>+</button>
+        </div>
+        <div class="unit">na xícara (g)</div>
+      </div>
+    </div>
+    <div class="step" style="margin-top:12px">
+      <div class="stepper" data-k="time" data-step="1" data-min="0" data-max="120">
+        <button>−</button><input inputmode="numeric" id="time"><button>+</button>
+      </div>
+      <div class="unit">tempo (s)</div>
+    </div>
+    <div class="ratio" id="ratio"></div>
+  </div>
+
+  <!-- Sabor -->
+  <div class="card">
+    <p class="label">Como ficou</p>
+    <div class="taste" id="taste">
+      <button data-v="azedo"><span>🍋</span>Azedo</button>
+      <button data-v="equilibrado"><span>👌</span>Equilibrado</button>
+      <button data-v="amargo"><span>🔥</span>Amargo</button>
+    </div>
+    <div class="stars" id="stars"></div>
+  </div>
+
+  <!-- Detalhes -->
+  <details class="card" id="details">
+    <summary>Mais detalhes</summary>
+    <div class="det">
+      <h3>Preparo do pó</h3>
+      <div class="chips" data-k="basket" data-single>
+        <button>Dupla comum</button><button>Simples comum</button><button>Dupla pressurizada</button><button>Simples pressurizada</button>
+      </div>
+      <div class="chips" data-k="prep" style="margin-top:8px">
+        <button>WDT</button><button>Nivelador</button><button>Batidinha</button><button>Puck screen</button><button>Papel embaixo</button><button>Papel em cima</button>
+      </div>
+
+      <h3>Máquina</h3>
+      <div class="field"><span>Descarga antes</span><div class="chips" data-k="flush" data-single><button>Sim</button><button>Não</button></div></div>
+      <div class="field"><span>Ligada há (min)</span><input type="number" inputmode="numeric" data-k="warmup"></div>
+
+      <h3>Fluxo</h3>
+      <div class="field"><span>1ª gota (s)</span><input type="number" inputmode="numeric" data-k="firstDrop"></div>
+      <div class="chips" data-k="flow">
+        <button>Uniforme</button><button>Canalizou</button><button>Esguicho</button><button>Um lado antes</button><button>Loirou cedo</button>
+      </div>
+      <p class="muted" style="margin:12px 0 6px">Crema</p>
+      <div class="chips" data-k="cremaColor" data-single><button>Clara</button><button>Avelã</button><button>Escura</button></div>
+      <div class="chips" data-k="cremaBody" data-single style="margin-top:8px"><button>Fina</button><button>Média</button><button>Espessa</button></div>
+      <p class="muted" style="margin:12px 0 6px">Pó depois</p>
+      <div class="chips" data-k="puck" data-single><button>Seco e firme</button><button>Encharcado</button><button>Com furo</button></div>
+
+      <h3>Na xícara</h3>
+      <div id="scales"></div>
+      <p class="muted" style="margin:12px 0 6px">Defeitos</p>
+      <div class="chips" data-k="defects"><button>Aguado</button><button>Adstringente</button><button>Queimado</button><button>Sem graça</button></div>
+
+      <h3>Bebida</h3>
+      <div class="chips" data-k="drink" data-single>
+        <button>Expresso</button><button>Ristretto</button><button>Lungo</button><button>Cortado</button><button>Cappuccino</button><button>Flat white</button><button>Latte</button>
+      </div>
+      <div class="chips" data-k="milk" data-single id="milk" style="margin-top:8px" hidden>
+        <button>Integral</button><button>Desnatado</button><button>Sem lactose</button><button>Aveia</button><button>Outro vegetal</button>
+      </div>
+
+      <h3>Observação</h3>
+      <textarea data-k="notes" placeholder="Ex.: notas de chocolate, final curto…"></textarea>
+      <div class="photo" style="margin-top:10px">
+        <label>📷 Foto<input type="file" accept="image/*" id="photo" hidden></label>
+        <img id="photoPrev" hidden>
+      </div>
+    </div>
+  </details>
+</div>
+
+<div class="bar"><button id="save" disabled>Salvar dose</button></div>
+
+<!-- Sheet: cafés -->
+<div class="sheet-bg" id="cafeSheet">
+  <div class="sheet">
+    <h2>Qual café?</h2>
+    <div class="list" id="cafeList"></div>
+    <button class="btn ghost" id="cafeNew">+ Cadastrar novo café</button>
+    <details class="card" id="cafeDone" style="margin-top:16px" hidden>
+      <summary></summary>
+      <div class="det list" id="cafeDoneList"></div>
+    </details>
+  </div>
+</div>
+
+<!-- Sheet: cadastro/edição de café -->
+<div class="sheet-bg" id="cafeEdit">
+  <div class="sheet form">
+    <h2 id="ce-title">Novo café</h2>
+    <div class="cstats" id="ce-stats" hidden></div>
+    <label for="ce-name">Nome</label><input id="ce-name" placeholder="Ex.: Catuaí Amarelo" autocomplete="off">
+    <label for="ce-roaster">Torrefação</label><input id="ce-roaster" placeholder="Ex.: Um Coffee Co." autocomplete="off">
+    <div class="row">
+      <div><label for="ce-date">Data de torra</label><input type="date" id="ce-date"></div>
+      <div><label for="ce-bag">Pacote (g)</label><input type="number" inputmode="numeric" id="ce-bag" placeholder="Ex.: 250"></div>
+    </div>
+    <label>Torra</label>
+    <div class="seg" id="ce-roast" style="margin-bottom:10px"><button data-v="Clara">Clara</button><button data-v="Média">Média</button><button data-v="Escura">Escura</button></div>
+    <label for="ce-notes">Notas do pacote</label><input id="ce-notes" placeholder="Ex.: chocolate, caramelo" autocomplete="off">
+    <div class="toggle" id="ce-doneRow" style="margin:6px 0 16px" hidden>
+      <p>Acabou o pacote<small>sai da lista, mas o histórico fica</small></p>
+      <label class="sw"><input type="checkbox" id="ce-done"><i></i></label>
+    </div>
+    <button class="btn" id="ce-save">Adicionar</button>
+    <button class="btn ghost" id="ce-cancel">Cancelar</button>
+    <button class="linkdel" id="ce-del" hidden>Apagar este café</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden><span></span><button>Desfazer</button></div>
+
+<!-- Sheet: resultado -->
+<div class="sheet-bg" id="resSheet">
+  <div class="sheet result" id="resBody"></div>
+</div>
+
+<!-- Tela: histórico -->
+<div class="sheet-bg" id="histSheet">
+  <div class="sheet">
+    <button class="back" id="histBack">‹ Nova dose</button>
+    <div class="htitle"><h2>Histórico</h2><button class="hbtn" id="cmpMode">Comparar</button></div>
+    <p class="selhint" id="selHint" hidden>Toque em 2 doses para comparar</p>
+    <div class="filters">
+      <div class="chips scroll" id="hCafe"></div>
+      <div class="seg" id="hWho"><button data-v="">Todos</button><button data-v="Naru">Naru</button><button data-v="Marco">Marco</button></div>
+    </div>
+    <div id="hBest"></div>
+    <div id="hList"></div>
+    <button class="bkentry" id="bkOpen"><span><b>Backup</b><small id="bkStatus"></small></span><i>›</i></button>
+    <div class="cmpbar" id="cmpBar" hidden><button class="btn" id="cmpGo" disabled>Escolha 2 doses</button></div>
+  </div>
+</div>
+
+<!-- Sheet: backup -->
+<div class="sheet-bg" id="bkSheet">
+  <div class="sheet">
+    <h2>Backup</h2>
+    <div class="bkcard" id="bkCard"></div>
+    <p class="muted bkwhy">Os dados ficam só neste aparelho. Se limpar o Safari ou trocar de iPhone, eles somem. Salve o arquivo no iCloud Drive (app Arquivos).</p>
+    <button class="btn" id="bkSave">Salvar backup</button>
+    <button class="btn ghost" id="bkCsv">Exportar planilha (CSV)</button>
+    <p class="label bkt">Restaurar</p>
+    <label class="btn ghost bkfile">Escolher arquivo de backup<input type="file" accept=".json,application/json" id="bkFile" hidden></label>
+    <div class="bkask" id="bkAsk" hidden></div>
+  </div>
+</div>
+
+<!-- Tela: comparar -->
+<div class="sheet-bg" id="cmpSheet">
+  <div class="sheet">
+    <button class="back" id="cmpBack">‹ Histórico</button>
+    <h2>Comparar</h2>
+    <div id="cmpBody"></div>
+  </div>
+</div>
+
+<script>
+(()=>{
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const LS = { get:(k,d)=>JSON.parse(localStorage.getItem(k)||JSON.stringify(d)), set:(k,v)=>localStorage.setItem(k,JSON.stringify(v)) };
+let cafes = LS.get('cafes',[]), shots = LS.get('shots',[]);
+const esc = t => String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const state = { cafeId: LS.get('lastCafe',null), who: LS.get('lastWho','Naru'), taste:null, rating:0, chips:{}, photo:null, seq:1, seqManual:false };
+
+if(!cafes.some(c=>c.id===state.cafeId)) state.cafeId=null;
+$('#today').textContent = new Date().toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short'});
+
+const days = d => d ? Math.floor((Date.now()-new Date(d+'T12:00'))/864e5) : null;
+const fmt = (n,dec=1) => (n==null||isNaN(n)) ? '–' : (+n).toFixed(dec).replace('.',',').replace(/,0$/,'');
+const num = id => parseFloat(($('#'+id).value||'').replace(',','.'));
+
+/* ---------- café ---------- */
+function renderCafe(){
+  const c = cafes.find(c=>c.id===state.cafeId);
+  if(!c){ $('#cafeName').textContent='Escolher café'; $('#cafeMeta').textContent='toque para cadastrar'; $('#last').hidden=true; return; }
+  $('#cafeName').textContent = c.name;
+  const d = days(c.roastDate);
+  $('#cafeMeta').textContent = [c.roaster, c.roast, d!=null ? `${d} dias de torra` : null].filter(Boolean).join(' · ');
+  const mine = shots.filter(s=>s.cafeId===c.id);
+  const same = mine.filter(s=>(s.seq||0)===state.seq).at(-1);
+  const prev = same || mine.at(-1);
+  if(prev){
+    $('#last').hidden=false;
+    const lbl = same ? `Última ${seqName(state.seq)} dose deste café` : 'Última dose deste café';
+    $('#last').innerHTML = `<span>${lbl}: ${prev.clicks??'?'} cliques · ${fmt(prev.dose)}→${fmt(prev.yield)} g · ${prev.time??'?'}s · ${'★'.repeat(prev.rating||0)}</span><button id="reuse">Repetir</button>`;
+    $('#reuse').onclick = ()=>fillFrom(prev);
+  } else $('#last').hidden=true;
+}
+function fillFrom(s){
+  const v=n=>n>0?fmt(n):'';
+  $('#clicks').value=s.clicks??''; $('#dose').value=v(s.dose); $('#yield').value=v(s.yield); $('#time').value=s.time??'';
+  $('#rdt').checked = s.rdt!==false; updateRatio(); validate();
+}
+const fresh = d => d==null ? null : d<7 ? ['descansando','warn'] : d<=35 ? ['no ponto','ok'] : ['passando do ponto','warn'];
+function cafeRow(c){
+  const d=days(c.roastDate), f=fresh(d), n=shots.filter(s=>s.cafeId===c.id).length;
+  const meta=[c.roaster, d!=null?d+' dias de torra':null, n?n+' dose'+(n>1?'s':''):null].filter(Boolean).join(' · ');
+  const row=document.createElement('div'); row.className='crow'+(c.id===state.cafeId?' on':'');
+  row.innerHTML=`<button class="pick"><div><b>${esc(c.name)}</b>${f&&!c.done?` <span class="pill ${f[1]}">${f[0]}</span>`:''}<br><small>${esc(meta)}</small></div></button><button class="edit" aria-label="Editar ${esc(c.name)}">Editar</button>`;
+  row.querySelector('.edit').onclick=()=>openCafeEdit(c);
+  return row;
+}
+function openCafes(){
+  const act=cafes.filter(c=>!c.done), done=cafes.filter(c=>c.done);
+  $('#cafeList').innerHTML = act.length ? '' : '<p class="muted">Nenhum café em uso. Cadastre um 👇</p>';
+  act.forEach(c=>{ const r=cafeRow(c); r.querySelector('.pick').onclick=()=>{ state.cafeId=c.id; LS.set('lastCafe',c.id); close('#cafeSheet'); renderCafe(); prefill(); validate(); }; $('#cafeList').appendChild(r); });
+  $('#cafeDone').hidden=!done.length; $('#cafeDone summary').textContent=`Cafés que acabaram (${done.length})`;
+  $('#cafeDoneList').innerHTML=''; done.forEach(c=>{ const r=cafeRow(c); r.querySelector('.pick').onclick=()=>openCafeEdit(c); $('#cafeDoneList').appendChild(r); });
+  open('#cafeSheet');
+}
+let editing=null, ceRoast='Média';
+function setRoast(v){ ceRoast=v; $$('#ce-roast button').forEach(b=>b.classList.toggle('on',b.dataset.v===v)); }
+$$('#ce-roast button').forEach(b=>b.onclick=()=>setRoast(b.dataset.v));
+function openCafeEdit(c){
+  editing=c||null;
+  $('#ce-title').textContent = c ? 'Editar café' : 'Novo café';
+  $('#ce-save').textContent = c ? 'Salvar' : 'Adicionar';
+  $('#ce-name').value=c?.name||''; $('#ce-roaster').value=c?.roaster||''; $('#ce-date').value=c?.roastDate||'';
+  $('#ce-bag').value=c?.bag||''; $('#ce-notes').value=c?.notes||''; setRoast(c?.roast||'Média');
+  $('#ce-done').checked=!!c?.done; $('#ce-doneRow').hidden=!c;
+  const mine=c?shots.filter(s=>s.cafeId===c.id):[];
+  $('#ce-del').hidden=!c||mine.length>0;
+  if(mine.length){
+    const avg=mine.reduce((a,s)=>a+(s.rating||0),0)/mine.length, used=mine.reduce((a,s)=>a+(s.dose||0),0);
+    const left = c.bag>0 ? Math.max(0,c.bag-used) : null;
+    $('#ce-stats').innerHTML=`<div><b>${mine.length}</b>doses</div><div><b>${fmt(avg)}★</b>média</div>`+
+      (left!=null?`<div><b>~${fmt(left,0)} g</b>sobram</div>`:`<div><b>${fmt(used,0)} g</b>usados</div>`);
+    $('#ce-stats').hidden=false;
+  } else $('#ce-stats').hidden=true;
+  close('#cafeSheet'); open('#cafeEdit'); $('#cafeEdit .sheet').scrollTop=0; if(!c) $('#ce-name').focus();
+}
+$('#cafeBtn').onclick = openCafes;
+$('#cafeNew').onclick = ()=>openCafeEdit(null);
+$('#ce-cancel').onclick = ()=>{ close('#cafeEdit'); openCafes(); };
+$('#ce-save').onclick = ()=>{
+  const name=$('#ce-name').value.trim(); if(!name){ $('#ce-name').focus(); return; }
+  const bag=parseInt($('#ce-bag').value,10);
+  const data={ name, roaster:$('#ce-roaster').value.trim(), roastDate:$('#ce-date').value, roast:ceRoast, notes:$('#ce-notes').value.trim(), bag: bag>0?bag:null };
+  if(editing){
+    Object.assign(editing,data,{done:$('#ce-done').checked});
+    if(editing.done && state.cafeId===editing.id){ state.cafeId=null; LS.set('lastCafe',null); }
+  } else {
+    const c={ id:Date.now().toString(36), ...data }; cafes.push(c); state.cafeId=c.id; LS.set('lastCafe',c.id); prefill();
+  }
+  LS.set('cafes',cafes); close('#cafeEdit'); renderCafe(); validate(); if(editing) openCafes();
+};
+$('#ce-del').onclick = ()=>{
+  const c=editing, i=cafes.indexOf(c); cafes.splice(i,1); LS.set('cafes',cafes);
+  const wasSel=state.cafeId===c.id; if(wasSel){ state.cafeId=null; LS.set('lastCafe',null); }
+  close('#cafeEdit'); renderCafe(); validate(); openCafes();
+  toast('Café apagado', ()=>{ cafes.splice(i,0,c); LS.set('cafes',cafes); if(wasSel){ state.cafeId=c.id; LS.set('lastCafe',c.id); } renderCafe(); validate(); if($('#cafeSheet').classList.contains('show')) openCafes(); });
+};
+let toastT;
+function toast(msg,undo){
+  const t=$('#toast'); t.querySelector('span').textContent=msg; t.hidden=false;
+  t.querySelector('button').onclick=()=>{ clearTimeout(toastT); t.hidden=true; undo(); };
+  clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true,6000);
+}
+const open = s=>$(s).classList.add('show'), close = s=>$(s).classList.remove('show');
+$$('.sheet-bg').forEach(bg=>bg.addEventListener('click',e=>{ if(e.target!==bg) return; bg.classList.remove('show'); if(bg.id==='resSheet') reset(); }));
+
+/* ---------- quem ---------- */
+/* ---------- dose do dia ---------- */
+const seqName = n => n>=3 ? '3ª+' : n+'ª';
+const todayCount = () => { const t=new Date().toDateString(); return shots.filter(s=>new Date(s.at).toDateString()===t).length; };
+function renderSeq(){
+  if(!state.seqManual) state.seq = Math.min(todayCount()+1,3);
+  $$('#seq button').forEach(b=>b.classList.toggle('on',+b.dataset.v===state.seq));
+  const n=todayCount();
+  $('#seqHint').textContent = state.seqManual ? 'escolhido na mão' : n ? `${n} dose${n>1?'s':''} já tirada${n>1?'s':''} hoje` : 'primeira de hoje · a máquina ainda está esquentando';
+}
+$$('#seq button').forEach(b=>b.onclick=()=>{ state.seq=+b.dataset.v; state.seqManual=true; renderSeq(); renderCafe(); });
+
+function renderWho(){ $$('#who button').forEach(b=>b.classList.toggle('on',b.dataset.v===state.who)); }
+$$('#who button').forEach(b=>b.onclick=()=>{ state.who=b.dataset.v; LS.set('lastWho',state.who); renderWho(); });
+
+/* ---------- steppers ---------- */
+$$('.stepper').forEach(st=>{
+  const [minus,input,plus]=st.children, step=+st.dataset.step, min=+st.dataset.min, max=+st.dataset.max;
+  const dec = step<1 ? 1 : 0;
+  const bump = d=>{ let v=parseFloat((input.value||'0').replace(',','.'))||0; v=Math.min(max,Math.max(min,Math.round((v+d*step)*10)/10)); input.value=fmt(v,dec); updateRatio(); validate(); };
+  minus.onclick=()=>bump(-1); plus.onclick=()=>bump(1);
+  input.addEventListener('input',()=>{ updateRatio(); validate(); });
+});
+function updateRatio(){
+  const d=num('dose'), y=num('yield');
+  if(!(d>0 && y>0)){ $('#ratio').innerHTML='<span>proporção aparece aqui</span>'; return; }
+  const r=y/d, ok=r>=1.8&&r<=2.6;
+  const name = r<1.6?'ristretto':r<=2.6?'expresso':'lungo';
+  $('#ratio').innerHTML=`<span>proporção</span><b>1:${fmt(r)}</b><span class="pill ${ok?'ok':'warn'}">${name}</span>`;
+}
+
+/* ---------- sabor ---------- */
+$$('#taste button').forEach(b=>b.onclick=()=>{ state.taste=b.dataset.v; $$('#taste button').forEach(x=>x.classList.toggle('on',x===b)); validate(); });
+for(let i=1;i<=5;i++){ const b=document.createElement('button'); b.textContent='★'; b.setAttribute('aria-label',i+' estrelas');
+  b.onclick=()=>{ state.rating=i; $$('#stars button').forEach((x,j)=>x.classList.toggle('on',j<i)); validate(); }; $('#stars').appendChild(b); }
+
+/* ---------- detalhes ---------- */
+$$('.chips').forEach(g=>{
+  const k=g.dataset.k, single=g.hasAttribute('data-single');
+  g.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    if(single){ const was=b.classList.contains('on'); g.querySelectorAll('button').forEach(x=>x.classList.remove('on')); if(!was) b.classList.add('on'); }
+    else b.classList.toggle('on');
+    state.chips[k]=[...g.querySelectorAll('.on')].map(x=>x.textContent);
+    if(k==='drink'){ const milky=['Cortado','Cappuccino','Flat white','Latte'].includes(state.chips.drink[0]); $('#milk').hidden=!milky; if(!milky){ delete state.chips.milk; $$('#milk button').forEach(x=>x.classList.remove('on')); } }
+  });
+});
+[['acidity','Acidez'],['sweet','Doçura'],['bitter','Amargor'],['body','Corpo'],['finish','Finalização']].forEach(([k,l])=>{
+  $('#scales').insertAdjacentHTML('beforeend',`<label class="scale"><span>${l}</span><input type="range" min="0" max="5" value="0" data-k="${k}"><output>–</output></label>`);
+});
+$$('#scales input').forEach(r=>r.oninput=()=>r.nextElementSibling.textContent=r.value>0?r.value:'–');
+$('#photo').onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const img=new Image(); img.onload=()=>{ const c=document.createElement('canvas'), s=Math.min(1,640/Math.max(img.width,img.height));
+    c.width=img.width*s; c.height=img.height*s; c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    state.photo=c.toDataURL('image/jpeg',.7); $('#photoPrev').src=state.photo; $('#photoPrev').hidden=false; };
+  img.src=URL.createObjectURL(f); img.addEventListener('load',()=>URL.revokeObjectURL(img.src));
+};
+
+/* ---------- salvar ---------- */
+function validate(){
+  const ok = state.cafeId && num('dose')>0 && num('yield')>0 && num('time')>0 && state.taste && state.rating;
+  $('#save').disabled=!ok;
+  $('#save').textContent = ok ? 'Salvar dose' : !state.cafeId ? 'Escolha o café' : !(num('dose')>0&&num('yield')>0&&num('time')>0) ? 'Preencha dose, xícara e tempo' : 'Diga como ficou';
+}
+function advice(s){
+  const r=s.yield/s.dose, t=s.time;
+  const fast=t<25, slow=t>33;
+  const first = s.seq===1;
+  if(s.taste==='azedo' && first && !fast && r>=1.8)
+    return ['Típico da 1ª do dia','A máquina e o porta-filtro ainda estão frios. Deixe o porta-filtro encaixado enquanto ela esquenta (15–20 min) e faça uma descarga de 5 s antes de colocar o pó.'];
+  if(s.taste==='amargo' && !first && !slow && r<=2.6)
+    return ['Da 2ª em diante esquenta mais','Com a máquina já quente, a água sai mais quente. Faça uma descarga de 3–4 s logo antes, ou moa 1 clique mais grosso.'];
+  if(s.taste==='equilibrado') return s.rating>=4
+    ? ['Achou o ponto 🎯','Guarde essa receita. Na próxima, toque em “Repetir” e mude só uma coisa por vez se quiser explorar.']
+    : ['Equilibrado, mas sem brilho','Tente subir a proporção um pouco (+2 g na xícara) para abrir doçura, mantendo a moagem.'];
+  if(s.taste==='azedo'){
+    if(fast) return ['Saiu rápido demais',`${t}s é curto. Moa mais fino (2 cliques) e mantenha dose e xícara.`];
+    if(r<1.8) return ['Pouca água passou',`Proporção 1:${fmt(r)} é curta. Deixe correr mais, até uns ${fmt(s.dose*2,0)} g.`];
+    return ['Água pode estar fria','Tempo e proporção ok. Ligue a máquina por mais tempo antes (15–20 min) e faça uma descarga curta antes de encaixar o porta-filtro.'];
+  }
+  if(slow) return ['Saiu lento demais',`${t}s é longo. Moa mais grosso (2 cliques).`];
+  if(r>2.6) return ['Passou do ponto',`Proporção 1:${fmt(r)} é longa. Corte antes, perto de ${fmt(s.dose*2,0)} g.`];
+  return ['Água pode estar quente demais','Se acabou de esquentar, faça uma descarga de 3–4 s logo antes. Ou moa 1 clique mais grosso.'];
+}
+$('#save').onclick=()=>{
+  const s={ id:Date.now().toString(36), at:new Date().toISOString(), cafeId:state.cafeId, who:state.who,
+    clicks:num('clicks'), rdt:$('#rdt').checked, dose:num('dose'), yield:num('yield'), time:num('time'),
+    seq:state.seq, taste:state.taste, rating:state.rating, ...state.chips, photo:state.photo };
+  $$('#details .det [data-k]').forEach(el=>{
+    if(!el.matches('input,textarea')) return;
+    const v=el.value.trim(); if(!v || (el.type==='range' && v==='0')) return;
+    s[el.dataset.k] = el.tagName==='TEXTAREA' ? v : parseFloat(v.replace(',','.'));
+  });
+  Object.keys(s).forEach(k=>{ if(Array.isArray(s[k]) && !s[k].length) delete s[k]; });
+  if(s.photo==null) delete s.photo;
+  if(Number.isNaN(s.clicks)) s.clicks=null;
+  shots.push(s);
+  try{ LS.set('shots',shots); }catch(e){
+    try{ delete s.photo; LS.set('shots',shots); alert('Memória cheia: a dose foi salva sem a foto.'); }
+    catch(e2){ shots.pop(); alert('Memória cheia: não deu para salvar a dose.'); return; }
+  }
+  const [t,body]=advice(s), c=cafes.find(c=>c.id===s.cafeId);
+  $('#resBody').innerHTML=`
+    <div class="check">✓</div><h2>Dose salva!</h2><div class="big"><b>${fmt(s.dose)} → ${fmt(s.yield)} g</b><div>${s.time}s · 1:${fmt(s.yield/s.dose)} · ${s.clicks??'?'} cliques · ${'★'.repeat(s.rating)}</div></div>
+    <div class="tip"><b>${t}</b>${body}</div>
+    <p class="muted" style="text-align:center">${esc(c.name)} · ${s.who} · ${seqName(s.seq)} do dia · dose nº ${shots.filter(x=>x.cafeId===c.id).length} deste café</p>
+    <button class="btn" id="again">Nova dose</button>`;
+  $('#again').onclick=()=>{ close('#resSheet'); reset(); };
+  open('#resSheet');
+};
+function reset(){
+  state.taste=null; state.rating=0; state.chips={}; state.photo=null;
+  $$('#taste button,#stars button,.chips button').forEach(b=>b.classList.remove('on'));
+  $$('#details .det input,#details .det textarea').forEach(el=>{ if(el.type==='range'){ el.value=0; el.nextElementSibling.textContent='–'; } else el.value=''; });
+  $('#photoPrev').hidden=true; $('#photoPrev').removeAttribute('src'); $('#milk').hidden=true; $('#details').open=false; $('#rdt').checked=true;
+  $('#time').value=''; $('#yield').value=''; $('#time').placeholder=''; $('#yield').placeholder='';
+  state.seqManual=false; renderSeq();
+  renderCafe(); validate(); scrollTo({top:0,behavior:'smooth'});
+}
+function prefill(){
+  const prev = shots.filter(s=>s.cafeId===state.cafeId).at(-1) || shots.at(-1);
+  if(prev){ $('#clicks').value=prev.clicks??''; $('#dose').value=prev.dose>0?fmt(prev.dose):'16'; }
+  else if(!$('#dose').value){ $('#dose').value='16'; }
+  $('#rdt').checked=true; $('#time').placeholder=''; $('#yield').placeholder='';
+  updateRatio();
+}
+
+/* ---------- histórico ---------- */
+const hist = { cafe:'', who:'', sel:null };
+const emo = { azedo:'🍋', equilibrado:'👌', amargo:'🔥' };
+const stars = n => '★'.repeat(n||0);
+const dayLabel = d => { const t=new Date(); t.setHours(0,0,0,0); const x=new Date(d); x.setHours(0,0,0,0); const diff=Math.round((t-x)/864e5);
+  return diff===0?'Hoje':diff===1?'Ontem':x.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}); };
+const cafeName = id => (cafes.find(c=>c.id===id)||{}).name || 'Café apagado';
+function useRecipe(s){
+  if(cafes.some(c=>c.id===s.cafeId)){ state.cafeId=s.cafeId; LS.set('lastCafe',s.cafeId); }
+  close('#histSheet'); renderCafe();
+  fillFrom(s); $('#time').value=''; $('#yield').value='';
+  $('#yield').placeholder = s.yield>0 ? fmt(s.yield) : ''; $('#time').placeholder = s.time ?? '';
+  updateRatio(); validate(); scrollTo({top:0,behavior:'smooth'});
+}
+function renderHist(){
+  const used=[...new Set(shots.map(s=>s.cafeId))];
+  if(hist.cafe && !used.includes(hist.cafe)) hist.cafe='';
+  $('#hCafe').innerHTML = `<button data-v="" class="${hist.cafe===''?'on':''}">Todos os cafés</button>` +
+    used.map(id=>`<button data-v="${esc(id)}" class="${hist.cafe===id?'on':''}">${esc(cafeName(id))}</button>`).join('');
+  $$('#hCafe button').forEach(b=>b.onclick=()=>{ hist.cafe=b.dataset.v; renderHist(); });
+  $$('#hWho button').forEach(b=>{ b.classList.toggle('on',b.dataset.v===hist.who); b.onclick=()=>{ hist.who=b.dataset.v; renderHist(); }; });
+
+  const list = shots.filter(s=>(!hist.cafe||s.cafeId===hist.cafe)&&(!hist.who||s.who===hist.who)).slice().reverse();
+  if(!list.length){
+    $('#hBest').innerHTML=''; syncSel(list);
+    $('#hList').innerHTML = shots.length ? '<div class="empty"><b>Nada com esse filtro</b>Troque o café ou quem tirou.</div>'
+      : '<div class="empty"><b>Nenhuma dose ainda</b>Salve a primeira e ela aparece aqui.</div>';
+    return;
+  }
+  const best = hist.sel ? null : list.filter(s=>s.rating>=4).sort((a,b)=>b.rating-a.rating||b.at.localeCompare(a.at))[0];
+  $('#hBest').innerHTML = best ? `<div class="best"><small>Melhor receita${hist.cafe?'':' · '+esc(cafeName(best.cafeId))}</small>
+      <b>${best.clicks??'?'} cliques · ${fmt(best.dose)} → ${fmt(best.yield)} g</b>
+      <p>${best.time}s · 1:${fmt(best.yield/best.dose)} · ${stars(best.rating)} · ${esc(best.who)}</p>
+      <button class="btn" id="hUse">Usar esta receita</button></div>` : '';
+  if(best) $('#hUse').onclick=()=>useRecipe(best);
+  syncSel(list);
+
+  let html='', last='';
+  list.forEach(s=>{
+    const dl=dayLabel(s.at); if(dl!==last){ html+=`<p class="day">${dl[0].toUpperCase()+dl.slice(1)}</p>`; last=dl; }
+    const hora=new Date(s.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    const extra=[
+      ['Café',cafeName(s.cafeId)],['Quem',s.who],['Dose do dia',seqName(s.seq||1)],['RDT',s.rdt===false?'Não':'Sim'],
+      ['Cesta',s.basket],['Preparo',s.prep],['Descarga',s.flush],['Ligada há',s.warmup!=null?s.warmup+' min':null],
+      ['1ª gota',s.firstDrop!=null?s.firstDrop+'s':null],['Fluxo',s.flow],['Crema',[s.cremaColor,s.cremaBody].flat().filter(Boolean).join(', ')||null],
+      ['Pó',s.puck],['Defeitos',s.defects],['Bebida',[s.drink,s.milk].flat().filter(Boolean).join(' · ')||null],['Sensorial',[['acidity','acidez'],['sweet','doçura'],['bitter','amargor'],['body','corpo'],['finish','final']].filter(([k])=>s[k]>0).map(([k,l])=>l+' '+s[k]).join(' · ')||null],['Obs.',s.notes]
+    ].filter(([,v])=>v!=null&&v!==''&&!(Array.isArray(v)&&!v.length)).map(([k,v])=>`<dt>${k}</dt><dd>${esc(Array.isArray(v)?v.join(', '):v)}</dd>`).join('');
+    html+=`<details class="shot${hist.sel?.includes(s.id)?' picked':''}" data-id="${s.id}"><summary>
+      <div class="emo">${emo[s.taste]||'☕'}</div>
+      <div class="main"><b>${fmt(s.dose)} → ${fmt(s.yield)} g · ${s.time}s</b><span>1:${fmt(s.yield/s.dose)} · ${s.clicks??'?'} cliques · ${esc(s.who)}</span></div>
+      <div class="rt"><i>${stars(s.rating)}</i>${hora}</div></summary>
+      <div class="more">${s.photo?`<img src="${esc(s.photo)}" alt="">`:''}<dl>${extra}</dl>
+      <div class="acts"><button data-a="use">Repetir esta</button><button data-a="del" class="del">Apagar</button></div></div></details>`;
+  });
+  $('#hList').innerHTML=html;
+  $('#hList').classList.toggle('selmode',!!hist.sel);
+  $$('#hList .shot').forEach(d=>{
+    const s=shots.find(x=>x.id===d.dataset.id);
+    d.querySelector('summary').addEventListener('click',e=>{
+      if(!hist.sel) return; e.preventDefault();
+      const i=hist.sel.indexOf(s.id);
+      if(i>=0) hist.sel.splice(i,1); else { if(hist.sel.length>=2) hist.sel.shift(); hist.sel.push(s.id); }
+      renderHist();
+    });
+    d.querySelector('[data-a=use]').onclick=()=>useRecipe(s);
+    d.querySelector('[data-a=del]').onclick=()=>{
+      const i=shots.indexOf(s); shots.splice(i,1); LS.set('shots',shots); renderHist(); renderSeq(); renderCafe();
+      toast('Dose apagada', ()=>{ shots.splice(i,0,s); LS.set('shots',shots); renderHist(); renderSeq(); renderCafe(); });
+    };
+  });
+}
+$('#histBtn').onclick=()=>{ hist.sel=null; renderHist(); renderBkStatus(); open('#histSheet'); $('#histSheet .sheet').scrollTop=0; };
+$('#histBack').onclick=()=>{ hist.sel=null; close('#histSheet'); };
+
+/* ---------- comparar ---------- */
+function syncSel(list){
+  const on=!!hist.sel;
+  if(on) hist.sel=hist.sel.filter(id=>shots.some(s=>s.id===id));
+  const out=on?hist.sel.filter(id=>!list.some(s=>s.id===id)).length:0;
+  $('#selHint').textContent='Toque em 2 doses para comparar'+(out?` · ${out} marcada fora deste filtro`:'');
+  $('#cmpMode').textContent = on ? 'Cancelar' : 'Comparar';
+  $('#selHint').hidden=!on; $('#cmpBar').hidden=!on;
+  $('#cmpGo').disabled = hist.sel?.length!==2;
+  $('#cmpGo').textContent = hist.sel?.length===2 ? 'Comparar 2 doses' : `Escolha ${2-(hist.sel?.length||0)} dose${(hist.sel?.length||0)===1?'':'s'}`;
+}
+$('#cmpMode').onclick=()=>{ hist.sel = hist.sel ? null : []; $$('#hList .shot[open]').forEach(d=>d.open=false); renderHist(); };
+$('#cmpGo').onclick=()=>{ if(hist.sel?.length===2){ renderCmp(...hist.sel.map(id=>shots.find(s=>s.id===id))); open('#cmpSheet'); $('#cmpSheet .sheet').scrollTop=0; } };
+$('#cmpBack').onclick=()=>close('#cmpSheet');
+const arr = v => v==null||v===''||(Array.isArray(v)&&!v.length) ? null : Array.isArray(v) ? v.join(', ') : String(v);
+const tasteName = {azedo:'🍋 Azedo',equilibrado:'👌 Equilibrado',amargo:'🔥 Amargo'};
+const sens = s => [['acidity','acidez'],['sweet','doçura'],['bitter','amargor'],['body','corpo'],['finish','final']].filter(([k])=>s[k]>0).map(([k,l])=>l+' '+s[k]).join(' · ')||null;
+const CMP = {
+  ajuste:[
+    ['Café', s=>cafeName(s.cafeId)], ['Quem', s=>s.who], ['Dose do dia', s=>seqName(s.seq||1)],
+    ['Moagem', s=>s.clicks!=null?s.clicks+' cliques':null, s=>s.clicks, ' clique', 0],
+    ['RDT', s=>s.rdt===false?'Não':'Sim'], ['Dose', s=>s.dose>0?fmt(s.dose)+' g':null, s=>s.dose, ' g', 1],
+    ['Cesta', s=>arr(s.basket)], ['Preparo', s=>arr(s.prep)], ['Descarga', s=>arr(s.flush)],
+    ['Ligada há', s=>s.warmup!=null?s.warmup+' min':null, s=>s.warmup, ' min', 0]
+  ],
+  saida:[
+    ['Na xícara', s=>s.yield>0?fmt(s.yield)+' g':null, s=>s.yield, ' g', 1],
+    ['Tempo', s=>s.time!=null?s.time+'s':null, s=>s.time, 's', 0],
+    ['Proporção', s=>s.dose>0&&s.yield>0?'1:'+fmt(s.yield/s.dose):null],
+    ['Sabor', s=>tasteName[s.taste]||null], ['Nota', s=>s.rating?stars(s.rating):null, s=>s.rating, '★', 0],
+    ['1ª gota', s=>s.firstDrop!=null?s.firstDrop+'s':null, s=>s.firstDrop, 's', 0], ['Fluxo', s=>arr(s.flow)],
+    ['Crema', s=>arr([s.cremaColor,s.cremaBody].flat().filter(Boolean))], ['Pó', s=>arr(s.puck)],
+    ['Defeitos', s=>arr(s.defects)], ['Sensorial', sens], ['Bebida', s=>arr([s.drink,s.milk].flat().filter(Boolean))], ['Obs.', s=>s.notes||null]
+  ]
+};
+const delta = (a,b,num,u,dec) => { const x=num(a), y=num(b); if(x==null||y==null||isNaN(x)||isNaN(y)) return ''; const d=Math.round((y-x)*10**dec)/10**dec; if(!d) return '';
+  const unit = u===' clique' && Math.abs(d)!==1 ? ' cliques' : u; return ` (${d>0?'+':'−'}${fmt(Math.abs(d),dec)}${unit})`; };
+function renderCmp(x,y){
+  const [a,b] = x.at<=y.at ? [x,y] : [y,x];
+  const when = s => { const dl=dayLabel(s.at), d=new Date(s.at); return (dl==='Hoje'||dl==='Ontem'?dl:d.toLocaleDateString('pt-BR',{day:'numeric',month:'short'}).replace('.',''))+', '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); };
+  const rows = list => list.map(([label,get,num,u,dec])=>{ const va=get(a), vb=get(b); return {label,va,vb,diff:va!==vb,d:num&&va!=null&&vb!=null&&va!==vb?delta(a,b,num,u,dec):''}; }).filter(r=>r.va!=null||r.vb!=null);
+  const aj=rows(CMP.ajuste), sa=rows(CMP.saida);
+  const chA=aj.filter(r=>r.diff&&r.label!=='Quem'), chS=sa.filter(r=>r.diff&&['Na xícara','Tempo','Proporção','Sabor','Nota'].includes(r.label));
+  const line = r => `<li><b>${r.label}:</b> ${esc(r.va??'–')} → ${esc(r.vb??'–')}${r.d}</li>`;
+  const verdict = !chA.length ? 'Nada foi ajustado entre as duas. A diferença veio de fora: grão envelhecendo, máquina mais ou menos quente, distribuição do pó.'
+    : chA.length===1 ? `Só ${({'Café':'o café','Quem':'quem tirou','Dose do dia':'a dose do dia','Moagem':'a moagem','RDT':'o RDT','Dose':'a dose','Cesta':'a cesta','Preparo':'o preparo','Descarga':'a descarga','Ligada há':'o tempo de máquina ligada'})[chA[0].label]} mudou. Dá para dizer que a diferença no resultado veio disso.`
+    : `Mudaram ${chA.length} coisas ao mesmo tempo. Fica difícil saber qual fez a diferença. Na próxima, mude uma só.`;
+  const table = (title,rs) => `<p class="label cmpt">${title}</p><div class="ctable">${rs.map(r=>`<div class="crow2${r.diff?' diff':''}"><span>${r.label}</span><b>${esc(r.va??'–')}</b><b>${esc(r.vb??'–')}</b></div>`).join('')}</div>`;
+  const head = (s,t) => `<div class="chead"><small>${t}</small><b>${esc(when(s))}</b><span>${esc(s.who)}</span></div>`;
+  $('#cmpBody').innerHTML = `
+    <div class="cheads">${head(a,'Antes')}${head(b,'Depois')}</div>
+    <div class="best cmpsum"><small>O que mudou</small>
+      ${chA.length?`<ul>${chA.map(line).join('')}</ul>`:''}
+      ${chS.length?`<p class="cres">E o resultado:</p><ul>${chS.map(line).join('')}</ul>`:'<p class="cres">O resultado saiu igual.</p>'}
+      <p class="verd">${verdict}</p></div>
+    ${table('O que vocês ajustaram',aj)}${table('Como saiu',sa)}
+    <div class="acts2"><button class="btn ghost" id="cmpA">Repetir antes</button><button class="btn" id="cmpB">Repetir depois</button></div>`;
+  $('#cmpA').onclick=()=>{ close('#cmpSheet'); hist.sel=null; useRecipe(a); };
+  $('#cmpB').onclick=()=>{ close('#cmpSheet'); hist.sel=null; useRecipe(b); };
+}
+
+/* ---------- backup ---------- */
+const ago = iso => { if(!iso) return null; const d=Math.round((new Date().setHours(0,0,0,0)-new Date(iso).setHours(0,0,0,0))/864e5); return d<=0?'hoje':d===1?'ontem':`há ${d} dias`; };
+const bkLate = () => { const l=LS.get('lastBackup',null); return shots.length>0 && (!l || (Date.now()-new Date(l))/864e5>14); };
+function renderBkStatus(){
+  const l=LS.get('lastBackup',null);
+  $('#bkStatus').textContent = l ? `último ${ago(l)}` : 'nunca feito';
+  $('#bkOpen').classList.toggle('late',bkLate());
+}
+function renderBk(){
+  const l=LS.get('lastBackup',null), fotos=shots.filter(s=>s.photo).length;
+  $('#bkCard').className='bkcard'+(bkLate()?' late':'');
+  $('#bkCard').innerHTML=`<b>${shots.length} dose${shots.length===1?'':'s'} · ${cafes.length} café${cafes.length===1?'':'s'}${fotos?` · ${fotos} foto${fotos>1?'s':''}`:''}</b>
+    <span>${l?`Último backup: ${ago(l)}`:'Nenhum backup feito ainda'}${bkLate()?' · vale fazer um agora':''}</span>`;
+  $('#bkAsk').hidden=true; renderBkStatus();
+}
+const pl = (n,w) => `${n} ${w}${n===1?'':'s'}`;
+const stamp = () => new Date().toISOString().slice(0,10);
+async function deliver(blob,name){
+  const file=new File([blob],name,{type:blob.type});
+  if(navigator.canShare?.({files:[file]})){
+    try{ await navigator.share({files:[file],title:name}); return true; }catch(e){ if(e.name==='AbortError') return false; }
+  }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000); return true;
+}
+$('#bkSave').onclick=async()=>{
+  const data={ app:'diario-expresso', version:1, exportedAt:new Date().toISOString(), cafes, shots };
+  const ok=await deliver(new Blob([JSON.stringify(data)],{type:'application/json'}),`diario-expresso-${stamp()}.json`);
+  if(ok){ try{ LS.set('lastBackup',new Date().toISOString()); }catch(_){} renderBk(); }
+};
+$('#bkCsv').onclick=()=>{
+  const cols=[['data',s=>new Date(s.at).toLocaleString('pt-BR')],['café',s=>cafeName(s.cafeId)],['quem',s=>s.who],['dose do dia',s=>s.seq],['cliques',s=>s.clicks],['rdt',s=>s.rdt===false?'não':'sim'],
+    ['dose (g)',s=>s.dose],['xícara (g)',s=>s.yield],['tempo (s)',s=>s.time],['proporção',s=>s.dose>0&&s.yield>0?(s.yield/s.dose).toFixed(2):''],['sabor',s=>s.taste],['nota',s=>s.rating],
+    ['cesta',s=>s.basket],['preparo',s=>s.prep],['fluxo',s=>s.flow],['defeitos',s=>s.defects],['bebida',s=>s.drink],['obs',s=>s.notes]];
+  const cell=v=>{ v=v==null?'':Array.isArray(v)?v.join(', '):String(v); if(/^[=+\-@]/.test(v)&&isNaN(v)) v="'"+v; if(typeof v==='string'&&/^\d+\.\d+$/.test(v)) v=v.replace('.',','); return /[;"\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
+  const csv='﻿'+[cols.map(c=>c[0]).join(';'),...shots.map(s=>cols.map(c=>cell(c[1](s))).join(';'))].join('\r\n');
+  deliver(new Blob([csv],{type:'text/csv'}),`diario-expresso-${stamp()}.csv`);
+};
+function afterRestore(){
+  LS.set('cafes',cafes); LS.set('shots',shots);
+  if(!cafes.some(c=>c.id===state.cafeId&&!c.done)){ state.cafeId=null; LS.set('lastCafe',null); }
+  renderSeq(); renderCafe(); prefill(); validate(); renderBk(); if($('#histSheet').classList.contains('show')) renderHist();
+}
+const NUMK=['clicks','dose','yield','time','seq','rating','warmup','firstDrop','acidity','sweet','bitter','body','finish'];
+const cleanShot = s => { if(!s||typeof s!=='object'||s.id==null||isNaN(new Date(s.at))) return null;
+  const o={...s, id:String(s.id), at:new Date(s.at).toISOString()};
+  NUMK.forEach(k=>{ if(o[k]==null) return; const n=Number(o[k]); if(Number.isFinite(n)) o[k]=n; else delete o[k]; });
+  if(o.rating!=null) o.rating=Math.max(0,Math.min(5,Math.round(o.rating)));
+  if(o.photo!=null && !(typeof o.photo==='string'&&o.photo.startsWith('data:image/'))) delete o.photo;
+  return o; };
+const cleanCafe = c => c&&typeof c==='object'&&c.id!=null ? {...c, id:String(c.id), name:String(c.name??'Café')} : null;
+$('#bkFile').onchange=async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  let d; try{ d=JSON.parse(await f.text()); }catch(_){ d=null; }
+  if(d&&Array.isArray(d.cafes)&&Array.isArray(d.shots)){ d.cafes=d.cafes.map(cleanCafe).filter(Boolean); d.shots=d.shots.map(cleanShot).filter(Boolean); }
+  const ask=$('#bkAsk'); ask.hidden=false;
+  if(!d||d.app!=='diario-expresso'||!Array.isArray(d.cafes)||!Array.isArray(d.shots)){
+    ask.innerHTML='<b>Esse arquivo não é um backup do Diário do Expresso.</b><span>Escolha o arquivo .json salvo pelo botão "Salvar backup".</span>'; return;
+  }
+  const newC=d.cafes.filter(c=>!cafes.some(x=>x.id===c.id)).length, newS=d.shots.filter(s=>!shots.some(x=>x.id===s.id)).length;
+  ask.innerHTML=`<b>Backup de ${d.exportedAt?new Date(d.exportedAt).toLocaleDateString('pt-BR'):'data desconhecida'}</b>
+    <span>${pl(d.shots.length,'dose')} e ${pl(d.cafes.length,'café')}. ${newS||newC?`${pl(newS,'dose')} e ${pl(newC,'café')} ainda não estão aqui.`:'Tudo isso já está neste aparelho.'}</span>
+    <button class="btn" id="bkMerge">Juntar com o que já tem</button><button class="btn ghost" id="bkReplace">Substituir tudo pelo backup</button>`;
+  const prev={cafes:cafes.slice(),shots:shots.slice()};
+  const undo=()=>{ cafes=prev.cafes; shots=prev.shots; afterRestore(); };
+  $('#bkMerge').onclick=()=>{
+    cafes=cafes.concat(d.cafes.filter(c=>!cafes.some(x=>x.id===c.id)));
+    shots=shots.concat(d.shots.filter(s=>!shots.some(x=>x.id===s.id))).sort((a,b)=>a.at.localeCompare(b.at));
+    try{ afterRestore(); }catch(err){ undo(); alert('Memória cheia: não deu para restaurar.'); return; }
+    toast(`${pl(newS,'dose')} e ${pl(newC,'café')} adicionados`,undo);
+  };
+  $('#bkReplace').onclick=()=>{
+    cafes=d.cafes.slice(); shots=d.shots.slice().sort((a,b)=>a.at.localeCompare(b.at));
+    try{ afterRestore(); }catch(err){ undo(); alert('Memória cheia: não deu para restaurar.'); return; }
+    toast('Dados substituídos pelo backup',undo);
+  };
+};
+$('#bkOpen').onclick=()=>{ renderBk(); open('#bkSheet'); };
+
+renderWho(); renderSeq(); renderCafe(); prefill(); validate(); renderBkStatus();
+})();
+</script>
+</body>
+</html>
