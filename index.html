@@ -123,7 +123,24 @@
   .list button.on>span:after{content:"✓";font:800 14px/1 var(--f);color:#fff}
   .form input,.form select{width:100%;min-height:48px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;font:inherit;background:#fff;margin-bottom:10px;color:var(--ink);-webkit-appearance:none;appearance:none}
   .form select{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23111' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center;padding-right:36px}
-  .form input[type=date]{display:block;text-align:left}
+  .dbtn{display:block;width:100%;min-height:48px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;color:var(--ink);text-align:left;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dbtn.empty{color:var(--muted)}
+  /* datepicker */
+  #dateSheet{z-index:12}
+  .dp h2{margin-bottom:4px} .dp .dps{margin:0 0 16px;color:var(--muted);font-size:15px;min-height:21px}
+  .dph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  .dph b{font:800 19px/1 var(--fd);letter-spacing:-.3px}
+  .dph button{width:44px;height:44px;border:0;border-radius:50%;background:var(--pink-soft);font:800 22px/1 var(--f);color:var(--ink)}
+  .dph button:disabled{opacity:.3}
+  .dpw,.dpg{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
+  .dpw span{font-size:12px;font-weight:700;color:var(--muted);padding:6px 0}
+  .dpg button{height:46px;border:0;background:none;padding:0;display:grid;place-items:center;font:600 16px/1 var(--f);color:var(--ink);font-variant-numeric:tabular-nums}
+  .dpg button span{width:40px;height:40px;border-radius:50%;display:grid;place-items:center}
+  .dpg button.today span{box-shadow:inset 0 0 0 1.5px var(--ink)}
+  .dpg button.on span{background:var(--pink);font-weight:900}
+  .dpg button:disabled{color:#C4C4C4}
+  .dpa{display:flex;gap:10px;margin-top:18px} .dpa .btn{margin:0}
+  .bkwarn{display:block;font-size:13px;color:var(--bad);margin-top:8px;text-align:center}
   .form label{font-size:13px;font-weight:700;display:block;margin:0 0 4px 2px}
   .btn{display:block;width:100%;border:0;border-radius:999px;padding:17px;font:800 17px/1 var(--f);background:var(--ink);color:#fff;margin-top:6px}
   .btn.ghost{background:#fff;color:var(--ink);border:1.5px solid var(--ink)}
@@ -419,7 +436,7 @@
     <label for="ce-name">Nome</label><input id="ce-name" placeholder="Ex.: Catuaí Amarelo" autocomplete="off">
     <label for="ce-roaster">Torrefação</label><input id="ce-roaster" placeholder="Ex.: Um Coffee Co." autocomplete="off">
     <div class="row">
-      <div><label for="ce-date">Data de torra</label><input type="date" id="ce-date"></div>
+      <div><label for="ce-dateBtn">Data de torra</label><input type="hidden" id="ce-date"><button type="button" class="dbtn empty" id="ce-dateBtn">Escolher</button></div>
       <div><label for="ce-bag">Pacote (g)</label><input type="number" inputmode="numeric" id="ce-bag" placeholder="Ex.: 250"></div>
     </div>
     <label>Torra</label>
@@ -432,6 +449,18 @@
     <button class="btn" id="ce-save">Adicionar</button>
     <button class="btn ghost" id="ce-cancel">Cancelar</button>
     <button class="linkdel" id="ce-del" hidden>Apagar este café</button>
+  </div>
+</div>
+
+<!-- Sheet: data de torra -->
+<div class="sheet-bg" id="dateSheet">
+  <div class="sheet dp" role="dialog" aria-modal="true" aria-labelledby="dpTitle">
+    <h2 id="dpTitle">Data de torra</h2>
+    <p class="dps" id="dpSum"></p>
+    <div class="dph"><button type="button" id="dpPrev" aria-label="Mês anterior">‹</button><b id="dpMon" aria-live="polite"></b><button type="button" id="dpNext" aria-label="Próximo mês">›</button></div>
+    <div class="dpw" aria-hidden="true"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div>
+    <div class="dpg" id="dpGrid"></div>
+    <div class="dpa"><button type="button" class="btn ghost" id="dpClear">Limpar</button><button type="button" class="btn" id="dpOk">Pronto</button></div>
   </div>
 </div>
 
@@ -637,7 +666,7 @@ const state = { cafeId: LS.get('lastCafe',null), who: LS.get('lastWho','Naru'), 
 if(!cafes.some(c=>c.id===state.cafeId)) state.cafeId=null;
 $('#today').textContent = new Date().toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short'});
 
-const days = d => d ? Math.floor((Date.now()-new Date(d+'T12:00'))/864e5) : null;
+const days = d => { if(!d) return null; const t=new Date(); t.setHours(12,0,0,0); return Math.round((t-new Date(d+'T12:00'))/864e5); };  // dias de calendário (local), não 24 h corridas
 const fmt = (n,dec=1) => (n==null||isNaN(n)) ? '–' : (+n).toFixed(dec).replace('.',',').replace(/,0$/,'');
 const num = id => parseFloat(($('#'+id).value||'').replace(',','.'));
 
@@ -689,7 +718,7 @@ function openCafeEdit(c){
   editing=c||null;
   $('#ce-title').textContent = c ? 'Editar café' : 'Novo café';
   $('#ce-save').textContent = c ? 'Salvar' : 'Adicionar';
-  $('#ce-name').value=c?.name||''; $('#ce-roaster').value=c?.roaster||''; $('#ce-date').value=c?.roastDate||'';
+  $('#ce-name').value=c?.name||''; $('#ce-roaster').value=c?.roaster||''; $('#ce-date').value=c?.roastDate||''; renderDateBtn();
   $('#ce-bag').value=c?.bag||''; $('#ce-notes').value=c?.notes||''; setRoast(c?.roast||'Média');
   ce.photo=c?.photo||null; ce.barcode=c?.barcode||null; ce.token++; renderCePhoto(); ceMsg(null);
   $('#ce-done').checked=!!c?.done; $('#ce-doneRow').hidden=!c;
@@ -707,6 +736,38 @@ function openCafeEdit(c){
 $('#cafeBtn').onclick = openCafes;
 $('#cafeNew').onclick = ()=>openCafeEdit(null);
 $('#ce-cancel').onclick = ()=>{ ce.token++; close('#cafeEdit'); openCafes(); };
+
+/* ---------- data de torra ---------- */
+const MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const isoD=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const agoD=n=>{ const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()-n); return isoD(d); };
+const agoTxt=v=>{ const n=days(v); return n==null?'':n<=0?'hoje':n===1?'ontem':`há ${n} dias`; };
+const shortD=v=>{ const [y,m,d]=v.split('-').map(Number); return `${d} ${MES[m-1].slice(0,3)}${y!==new Date().getFullYear()?' '+y:''}`; };
+function renderDateBtn(){ const v=$('#ce-date').value, b=$('#ce-dateBtn');
+  b.classList.toggle('empty',!v); b.textContent=v?`${shortD(v)} · ${agoTxt(v)}`:'Escolher'; b.setAttribute('aria-label','Data de torra: '+(v?b.textContent:'não escolhida')); }
+const dp={sel:'',y:0,m:0,min:''};
+function dpRender(){
+  const today=agoD(0), [ty,tm]=today.split('-').map(Number), [my,mm]=dp.min.split('-').map(Number);
+  $('#dpSum').textContent=dp.sel?`${shortD(dp.sel)} · ${agoTxt(dp.sel)}`:'Nenhuma data escolhida';
+  $('#dpMon').textContent=`${MES[dp.m]} ${dp.y}`.replace(/^./,c=>c.toUpperCase());
+  $('#dpPrev').disabled = dp.y*12+dp.m <= my*12+mm-1;
+  $('#dpNext').disabled = dp.y*12+dp.m >= ty*12+tm-1;
+  const first=new Date(dp.y,dp.m,1).getDay(), n=new Date(dp.y,dp.m+1,0).getDate();
+  let h='<span></span>'.repeat(first);
+  for(let d=1; d<=n; d++){ const v=`${dp.y}-${String(dp.m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`, off=v>today||v<dp.min;
+    h+=`<button type="button" data-v="${v}"${off?' disabled':''} class="${v===today?'today ':''}${v===dp.sel?'on':''}" aria-label="${d} de ${MES[dp.m]} de ${dp.y}${v===today?', hoje':''}" aria-pressed="${v===dp.sel}"><span>${d}</span></button>`; }
+  $('#dpGrid').innerHTML=h;
+}
+function dpShow(v){ const [y,m]=v.split('-').map(Number); dp.y=y; dp.m=m-1; }
+$('#ce-dateBtn').onclick=()=>{
+  dp.sel=$('#ce-date').value; const lim=agoD(183); dp.min=dp.sel&&dp.sel<lim?dp.sel:lim;
+  dpShow(dp.sel||agoD(0)); dpRender(); open('#dateSheet');
+};
+$('#dpGrid').onclick=e=>{ const b=e.target.closest('button'); if(!b||b.disabled) return; dp.sel=b.dataset.v; dpRender(); };
+$('#dpPrev').onclick=()=>{ if(--dp.m<0){ dp.m=11; dp.y--; } dpRender(); };
+$('#dpNext').onclick=()=>{ if(++dp.m>11){ dp.m=0; dp.y++; } dpRender(); };
+$('#dpClear').onclick=()=>{ dp.sel=''; dpRender(); };
+$('#dpOk').onclick=()=>{ $('#ce-date').value=dp.sel; renderDateBtn(); close('#dateSheet'); $('#ce-dateBtn').focus(); };
 
 /* ---------- foto do pacote + código de barras ---------- */
 const ce = { photo:null, barcode:null, token:0 };
@@ -726,7 +787,7 @@ async function lookup(raw){
     if(!editing&&known.roast) setRoast(known.roast);
     if(!ce.photo&&known.photo){ ce.photo=known.photo; renderCePhoto(); }
     ceMsg('Vocês já tomaram esse café','Preenchi com o pacote anterior. Só falta a data de torra deste pacote.');
-    if(!$('#ce-date').value) $('#ce-date').focus();
+    if(!$('#ce-date').value) $('#ce-dateBtn').focus();
     return true;
   }
   ceMsg('Buscando o código '+code+'…','');
@@ -1160,7 +1221,7 @@ $('#bkFile').onchange=async e=>{
   const newC=d.cafes.filter(c=>!cafes.some(x=>x.id===c.id)).length, newS=d.shots.filter(s=>!shots.some(x=>x.id===s.id)).length;
   ask.innerHTML=`<b>Backup de ${d.exportedAt?new Date(d.exportedAt).toLocaleDateString('pt-BR'):'data desconhecida'}</b>
     <span>${pl(d.shots.length,'dose')} e ${pl(d.cafes.length,'café')}. ${newS||newC?`${pl(newS,'dose')} e ${pl(newC,'café')} ainda não estão aqui.`:'Tudo isso já está neste aparelho.'}</span>
-    <button class="btn" id="bkMerge">Juntar com o que já tem</button><button class="btn ghost" id="bkReplace">Substituir tudo pelo backup</button>`;
+    <button class="btn" id="bkMerge">Juntar com o que já tem</button><button class="btn ghost" id="bkReplace">Substituir tudo pelo backup</button><small class="bkwarn">⚠ Vale para os dois aparelhos: o que não estiver no backup some daqui, da nuvem e do celular do outro. Dá para desfazer no aviso logo depois.</small>`;
   const prev={cafes:cafes.slice(),shots:shots.slice()};
   const undo=()=>{ cafes=prev.cafes; shots=prev.shots; afterRestore(); };
   $('#bkMerge').onclick=()=>{
