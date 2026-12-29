@@ -249,7 +249,7 @@
   .bkentry.late{border-color:var(--ink);background:var(--pink-soft)} .bkentry.late small{color:var(--ink);font-weight:700}
   .selmode~.bkentry{display:none}
   .bkcard{background:var(--pink-soft);border-radius:12px;padding:14px;margin-bottom:10px}
-  .bkcard b{display:block;font:900 18px/1.2 var(--fd)} .bkcard span{font-size:14px;color:var(--muted)}
+  .bkcard b{display:block;font:900 18px/1.2 var(--fd)} .bkcard span{display:block;font-size:14px;color:var(--muted)}
   .bkcard.late{background:var(--pink)} .bkcard.late span{color:var(--ink);font-weight:700}
   .bkwhy{margin:0 0 14px}
   .bkt{margin-top:24px}
@@ -496,7 +496,8 @@
 <script>
 (()=>{
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const LS = { get:(k,d)=>JSON.parse(localStorage.getItem(k)||JSON.stringify(d)), set:(k,v)=>localStorage.setItem(k,JSON.stringify(v)) };
+let onDataChange = ()=>{};
+const LS = { get:(k,d)=>JSON.parse(localStorage.getItem(k)||JSON.stringify(d)), set:(k,v)=>{ localStorage.setItem(k,JSON.stringify(v)); if(k==='cafes'||k==='shots') onDataChange(); } };
 let cafes = LS.get('cafes',[]), shots = LS.get('shots',[]);
 const esc = t => String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 /* ---------- fotos (IndexedDB) ---------- */
@@ -535,7 +536,100 @@ async function bootPhotos(){
     const used=new Set([...shots,...cafes].map(x=>x.photo).filter(Boolean)), orphan=[...PH.keys()].filter(k=>!used.has(k));
     if(orphan.length){ await DB.del(orphan); orphan.forEach(k=>PH.delete(k)); }
   }catch(e){ console.warn('IndexedDB indisponível, fotos ficam no localStorage',e); }
-  renderCafe();
+  renderCafe(); Sync.run();
+}
+
+/* ---------- nuvem (Supabase) ---------- */
+// Cada café/dose é uma linha {id, data, deleted}. Apagar = marcar deleted (a chave pública não apaga).
+// syncBase guarda a última versão combinada com a nuvem: o que difere dela é mudança local a enviar.
+const SUPA = { url:'https://doxbdatgzdcxndveczjl.supabase.co', key:'sb_publishable_SZ5laUaykHc_qEiPyMk0PA_MvZMmyex' };
+const Sync = (()=>{
+  if(!SUPA.url) return { later(){}, run(){}, status:()=>null };
+  const api=(path,opt={})=>fetch(SUPA.url+path,{...opt,headers:{apikey:SUPA.key,...opt.headers}}).then(async r=>{ if(!r.ok) throw Object.assign(new Error(r.status+' '+await r.text()),{status:r.status}); return r; });
+  const base=LS.get('syncBase',{cafes:{},shots:{}}), since=LS.get('syncSince',{cafes:null,shots:null}), up=new Set(LS.get('syncPhotos',[]));
+  const st={ ok:null, at:LS.get('syncAt',null) };
+  const arr={ cafes:()=>cafes, shots:()=>shots };
+  const path=k=>k.replace(':','_')+'.jpg';
+  const toData=b=>new Promise((res,rej)=>{ const f=new FileReader(); f.onload=()=>res(f.result); f.onerror=rej; f.readAsDataURL(b); });
+  let busy=false, again=false, t=0;
+  async function push(tb){
+    const list=arr[tb](), b=base[tb], now=new Map(list.map(x=>[x.id,JSON.stringify(x)])), rows=[];
+    now.forEach((j,id)=>{ if(b[id]!==j) rows.push({id,data:JSON.parse(j),deleted:false}); });
+    Object.keys(b).forEach(id=>{ if(!now.has(id)) rows.push({id,data:null,deleted:true}); });
+    for(let i=0;i<rows.length;i+=200){
+      const part=rows.slice(i,i+200);
+      await api(`/rest/v1/${tb}?on_conflict=id`,{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(part)});
+      part.forEach(r=>{ if(r.deleted) delete b[r.id]; else b[r.id]=now.get(r.id); });
+    }
+  }
+  async function pull(tb,cloudWins=false){
+    let changed=false, first=true;
+    for(;;){
+      const prev=since[tb];  // 10 s de folga só na 1ª página (reaplicar é inofensivo); nas seguintes, a partir da última vista
+      const from=prev?(first?new Date(new Date(prev)-10000).toISOString():prev):null; first=false;
+      const r=await (await api(`/rest/v1/${tb}?select=id,data,deleted,updated_at${from?'&updated_at=gte.'+encodeURIComponent(from):''}&order=updated_at.asc&limit=1000`)).json();
+      const list=arr[tb](), b=base[tb];
+      r.forEach(row=>{
+        const i=list.findIndex(x=>x.id===row.id), loc=list[i];
+        if(!cloudWins && (loc ? b[row.id]!==JSON.stringify(loc) : b[row.id]!==undefined)) return;   // mudou aqui no meio: a próxima rodada envia
+        if(row.deleted||!row.data){ if(loc){ list.splice(i,1); changed=true; } delete b[row.id]; return; }
+        const clean=(tb==='shots'?cleanShot:cleanCafe)(row.data); if(!clean) return;
+        if(loc){ if(JSON.stringify(loc)!==JSON.stringify(clean)){ Object.keys(loc).forEach(k=>delete loc[k]); Object.assign(loc,clean); changed=true; } b[row.id]=JSON.stringify(loc); }
+        else { list.push(clean); b[row.id]=JSON.stringify(clean); changed=true; }
+      });
+      if(r.length) since[tb]=r.at(-1).updated_at;
+      if(r.length<1000 || since[tb]===prev) break;
+    }
+    return changed;
+  }
+  async function photos(){
+    const refs=new Set([...shots,...cafes].map(x=>x.photo).filter(k=>k&&!k.startsWith('data:')));
+    for(const k of refs){
+      if(PH.has(k) && !up.has(k)){
+        const blob=await (await fetch(PH.get(k))).blob();
+        try{ await api(`/storage/v1/object/photos/${path(k)}`,{method:'POST',headers:{'Content-Type':blob.type||'image/jpeg'},body:blob}); }
+        catch(e){ if(!(e.status===409||/Duplicate|already exists/i.test(e.message))){ if(!e.status) throw e; console.warn('foto recusada',k,e); continue; } }
+        up.add(k);
+      } else if(!PH.has(k)){
+        const r=await fetch(`${SUPA.url}/storage/v1/object/public/photos/${path(k)}`).catch(()=>null);
+        if(r?.ok){ try{ await savePhotos([[k,await toData(await r.blob())]]); up.add(k); }catch(_){} }
+      }
+    }
+  }
+  function save(){ localStorage.setItem('syncBase',JSON.stringify(base)); localStorage.setItem('syncSince',JSON.stringify(since)); localStorage.setItem('syncPhotos',JSON.stringify([...up])); }
+  async function run(){
+    if(busy){ again=true; return; } busy=true; clearTimeout(t);
+    try{
+      // 1ª vez neste aparelho: puxa antes e a nuvem vence; o que só existe aqui sobe em seguida
+      let pre=false;
+      if(since.cafes==null&&since.shots==null){ pre=(await pull('cafes',true))|(await pull('shots',true)); }
+      await push('cafes'); await push('shots'); save();
+      const c1=await pull('cafes'), c2=await pull('shots'), ch=pre||c1||c2;
+      if(ch){
+        shots.sort((a,b)=>a.at.localeCompare(b.at));
+        localStorage.setItem('cafes',JSON.stringify(cafes)); localStorage.setItem('shots',JSON.stringify(shots));
+      }
+      save();
+      await photos().catch(e=>console.warn('fotos na nuvem',e)); save();
+      st.ok=true; st.at=new Date().toISOString(); localStorage.setItem('syncAt',JSON.stringify(st.at));
+      afterSync(ch);
+    }catch(e){ console.warn('sincronização',e); st.ok=false; afterSync(false); }
+    busy=false; if(again){ again=false; run(); }
+  }
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) run(); });
+  addEventListener('online',()=>run());
+  setInterval(()=>{ if(!document.hidden) run(); },60000);
+  return { later(){ clearTimeout(t); t=setTimeout(run,2000); }, run, status:()=>st };
+})();
+onDataChange = ()=>Sync.later();
+function afterSync(changed){
+  if(changed){
+    if(!cafes.some(c=>c.id===state.cafeId&&!c.done)){ state.cafeId=null; localStorage.setItem('lastCafe','null'); }
+    renderSeq(); renderCafe(); validate();
+    if($('#histSheet').classList.contains('show')&&!hist.sel) renderHist();
+    if($('#cafeSheet').classList.contains('show')) openCafes();
+  } else renderCafe();
+  if($('#bkSheet').classList.contains('show')) renderBk(); else renderBkStatus();
 }
 
 const state = { cafeId: LS.get('lastCafe',null), who: LS.get('lastWho','Naru'), taste:null, rating:0, chips:{}, photo:null, seq:1, seqManual:false };
@@ -699,6 +793,7 @@ $('#ce-save').onclick = async()=>{
   ce.token++;
   if(editing){
     Object.assign(editing,data,{done:$('#ce-done').checked});
+    if(!cafes.includes(editing)) cafes.push(editing);  // apagado no outro aparelho enquanto editava: a edição vence
     if(editing.done && state.cafeId===editing.id){ state.cafeId=null; LS.set('lastCafe',null); }
   } else {
     const c={ id:Date.now().toString(36), ...data }; cafes.push(c); state.cafeId=c.id; LS.set('lastCafe',c.id); prefill();
@@ -707,7 +802,7 @@ $('#ce-save').onclick = async()=>{
   } finally { ceBusy=false; }
 };
 $('#ce-del').onclick = ()=>{
-  const c=editing, i=cafes.indexOf(c); cafes.splice(i,1); LS.set('cafes',cafes);
+  const c=editing, i=cafes.indexOf(c); if(i<0){ close('#cafeEdit'); openCafes(); return; } cafes.splice(i,1); LS.set('cafes',cafes);
   const wasSel=state.cafeId===c.id; if(wasSel){ state.cafeId=null; LS.set('lastCafe',null); }
   close('#cafeEdit'); renderCafe(); validate(); openCafes();
   toast('Café apagado', ()=>{ cafes.splice(i,0,c); LS.set('cafes',cafes); if(wasSel){ state.cafeId=c.id; LS.set('lastCafe',c.id); } renderCafe(); validate(); if($('#cafeSheet').classList.contains('show')) openCafes(); });
@@ -913,7 +1008,7 @@ function renderHist(){
     });
     d.querySelector('[data-a=use]').onclick=()=>useRecipe(s);
     d.querySelector('[data-a=del]').onclick=()=>{
-      const i=shots.indexOf(s); shots.splice(i,1); LS.set('shots',shots); renderHist(); renderSeq(); renderCafe();
+      const i=shots.indexOf(s); if(i<0) return renderHist(); shots.splice(i,1); LS.set('shots',shots); renderHist(); renderSeq(); renderCafe();
       toast('Dose apagada', ()=>{ shots.splice(i,0,s); LS.set('shots',shots); renderHist(); renderSeq(); renderCafe(); });
     };
   });
@@ -987,14 +1082,22 @@ const ago = iso => { if(!iso) return null; const d=Math.round((new Date().setHou
 const bkLate = () => { const l=LS.get('lastBackup',null); return shots.length>0 && (!l || (Date.now()-new Date(l))/864e5>14); };
 function renderBkStatus(){
   const l=LS.get('lastBackup',null);
-  $('#bkStatus').textContent = l ? `último ${ago(l)}` : 'nunca feito';
+  const c=cloudText(true);
+  $('#bkStatus').textContent = (c?c+' · ':'')+(l ? `backup ${ago(l)}` : 'backup nunca feito');
   $('#bkOpen').classList.toggle('late',bkLate());
+}
+function cloudText(short){
+  const s=Sync.status(); if(!s) return null;
+  if(s.ok===false) return short?'sem conexão':'Nuvem: sem conexão agora. Fica tudo guardado aqui e sincroniza sozinho depois.';
+  if(!s.at) return short?'sincronizando…':'Nuvem: sincronizando…';
+  const m=Math.floor((Date.now()-new Date(s.at))/60000), quando=m<1?'agora':m<60?`há ${m} min`:ago(s.at);
+  return short?`sincronizado ${quando}`:`Nuvem: sincronizado ${quando}`;
 }
 function renderBk(){
   const l=LS.get('lastBackup',null), fotos=[...shots,...cafes].filter(x=>src(x.photo)).length;
   $('#bkCard').className='bkcard'+(bkLate()?' late':'');
   $('#bkCard').innerHTML=`<b>${shots.length} dose${shots.length===1?'':'s'} · ${cafes.length} café${cafes.length===1?'':'s'}${fotos?` · ${fotos} foto${fotos>1?'s':''}`:''}</b>
-    <span>${l?`Último backup: ${ago(l)}`:'Nenhum backup feito ainda'}${bkLate()?' · vale fazer um agora':''}</span>`;
+    <span>${l?`Último backup: ${ago(l)}`:'Nenhum backup feito ainda'}${bkLate()?' · vale fazer um agora':''}</span>${cloudText()?`<span>${esc(cloudText())}</span>`:''}`;
   $('#bkAsk').hidden=true; renderBkStatus();
 }
 const pl = (n,w) => `${n} ${w}${n===1?'':'s'}`;
