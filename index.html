@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Mole Café">
 <meta name="theme-color" content="#F6B9C9">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Mole Café</title>
 <style>
@@ -189,6 +190,20 @@
   .list .crow .edit{flex:none;width:auto;padding:0 16px;font:800 14px/1 var(--f);color:var(--ink);border-left:1.5px solid var(--line);border-radius:0 12px 12px 0}
   .crow .pill{vertical-align:2px;margin-left:4px}
   .crow.on .pill.ok{background:#fff}
+  .list .crow .pick{justify-content:flex-start}
+  .crow .thumb{width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none;margin-right:12px}
+  .cafe .ico{overflow:hidden} .cafe .ico img{width:100%;height:100%;object-fit:cover}
+  .scanrow{display:flex;gap:8px;margin:0 0 14px}
+  .form .scanrow>*{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 10px;border:1.5px dashed var(--ink);border-radius:999px;background:#fff;font:800 15px/1.1 var(--f);color:var(--ink);text-align:center}
+  .scanmsg{background:var(--pink-soft);border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}
+  .scanmsg b{display:block;margin-bottom:2px}
+  .cephoto{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+  .cephoto img{width:72px;height:72px;border-radius:12px;object-fit:cover}
+  .cephoto button{border:0;background:none;color:var(--muted);font:700 14px/1 var(--f);text-decoration:underline;min-height:44px;padding:0 8px}
+  .scanbox{position:relative;overflow:hidden;border-radius:16px;background:#111;aspect-ratio:4/3;margin-bottom:10px}
+  .scanbox video{width:100%;height:100%;object-fit:cover;display:block}
+  .scanbox:after{content:"";position:absolute;left:10%;right:10%;top:32%;height:36%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.3)}
+  #scanHint{text-align:center;margin:0 0 16px}
   #cafeDone .det{padding:0 12px 12px}
   .cstats{display:flex;gap:8px;margin-bottom:16px}
   .cstats div{flex:1;background:var(--pink-soft);border-radius:12px;padding:12px 8px;text-align:center;font-size:13px;color:var(--muted)}
@@ -398,6 +413,9 @@
   <div class="sheet form">
     <h2 id="ce-title">Novo café</h2>
     <div class="cstats" id="ce-stats" hidden></div>
+    <div class="scanrow"><button type="button" id="ce-scan">▦ Escanear código</button><label>📷 <span id="ce-photoLbl">Foto do pacote</span><input type="file" accept="image/*" id="ce-photo" hidden></label></div>
+    <div class="scanmsg" id="ce-msg" hidden></div>
+    <div class="cephoto" id="ce-photoRow" hidden><img id="ce-photoPrev" alt="Foto do pacote"><button type="button" id="ce-photoDel">Remover foto</button></div>
     <label for="ce-name">Nome</label><input id="ce-name" placeholder="Ex.: Catuaí Amarelo" autocomplete="off">
     <label for="ce-roaster">Torrefação</label><input id="ce-roaster" placeholder="Ex.: Um Coffee Co." autocomplete="off">
     <div class="row">
@@ -414,6 +432,17 @@
     <button class="btn" id="ce-save">Adicionar</button>
     <button class="btn ghost" id="ce-cancel">Cancelar</button>
     <button class="linkdel" id="ce-del" hidden>Apagar este café</button>
+  </div>
+</div>
+
+<div class="sheet-bg" id="scanSheet">
+  <div class="sheet form">
+    <h2>Escanear código</h2>
+    <div class="scanbox"><video id="scanVideo" playsinline muted autoplay></video></div>
+    <p class="muted" id="scanHint">Aponte para o código de barras do pacote</p>
+    <label for="scanCode">Ou digite os números</label><input id="scanCode" inputmode="numeric" autocomplete="off" placeholder="Ex.: 7896089012637">
+    <button class="btn" id="scanOk">Buscar</button>
+    <button class="btn ghost" id="scanCancel">Cancelar</button>
   </div>
 </div>
 
@@ -470,6 +499,45 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const LS = { get:(k,d)=>JSON.parse(localStorage.getItem(k)||JSON.stringify(d)), set:(k,v)=>localStorage.setItem(k,JSON.stringify(v)) };
 let cafes = LS.get('cafes',[]), shots = LS.get('shots',[]);
 const esc = t => String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* ---------- fotos (IndexedDB) ---------- */
+// No objeto fica só a chave ("p:<dose>" ou "c:<id>"); a imagem fica no IndexedDB.
+// Se o IndexedDB falhar, a foto fica inline (data:) como antes.
+const DB = (()=>{
+  let p; const db=()=>p||=new Promise((res,rej)=>{ const r=indexedDB.open('mole-cafe',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('photos'); let done=0; r.onsuccess=()=>{ done=1; res(r.result); }; r.onerror=()=>{ done=1; p=null; rej(r.error); }; setTimeout(()=>{ if(!done){ p=null; rej(new Error('IndexedDB demorou')); } },4000); });
+  const write=fn=>db().then(d=>new Promise((res,rej)=>{ const t=d.transaction('photos','readwrite'); fn(t.objectStore('photos')); t.oncomplete=res; t.onerror=t.onabort=()=>rej(t.error); }));
+  return {
+    put: entries=>write(st=>entries.forEach(([k,v])=>st.put(v,k))),
+    del: keys=>write(st=>keys.forEach(k=>st.delete(k))),
+    all: ()=>db().then(d=>new Promise((res,rej)=>{ const out=new Map(), c=d.transaction('photos').objectStore('photos').openCursor();
+      c.onsuccess=()=>{ const cur=c.result; if(cur){ out.set(cur.key,cur.value); cur.continue(); } else res(out); }; c.onerror=()=>rej(c.error); }))
+  };
+})();
+const PH = new Map();
+const src = k => !k ? null : k.startsWith('data:') ? k : PH.get(k)||null;
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+async function savePhotos(entries){ await DB.put(entries); entries.forEach(([k,v])=>PH.set(k,v)); }
+function readImage(blob,max=640){
+  return new Promise((res,rej)=>{ const img=new Image(), u=URL.createObjectURL(blob);
+    img.onload=()=>{ URL.revokeObjectURL(u); const c=document.createElement('canvas'), s=Math.min(1,max/Math.max(img.width,img.height));
+      c.width=Math.round(img.width*s); c.height=Math.round(img.height*s); c.getContext('2d').drawImage(img,0,0,c.width,c.height); res(c.toDataURL('image/jpeg',.7)); };
+    img.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error('imagem inválida')); }; img.src=u; });
+}
+async function bootPhotos(){
+  try{
+    (await DB.all()).forEach((v,k)=>PH.set(k,v));
+    const inl=x=>typeof x.photo==='string'&&x.photo.startsWith('data:');
+    const mig=[...shots.filter(inl).map(s=>[s,'p:'+s.id]), ...cafes.filter(inl).map(c=>[c,'c:'+uid()])];
+    if(mig.length){
+      await savePhotos(mig.map(([x,k])=>[k,x.photo]));
+      mig.forEach(([x,k])=>x.photo=k); LS.set('shots',shots); LS.set('cafes',cafes);
+    }
+    const used=new Set([...shots,...cafes].map(x=>x.photo).filter(Boolean)), orphan=[...PH.keys()].filter(k=>!used.has(k));
+    if(orphan.length){ await DB.del(orphan); orphan.forEach(k=>PH.delete(k)); }
+  }catch(e){ console.warn('IndexedDB indisponível, fotos ficam no localStorage',e); }
+  renderCafe();
+}
+
 const state = { cafeId: LS.get('lastCafe',null), who: LS.get('lastWho','Naru'), taste:null, rating:0, chips:{}, photo:null, seq:1, seqManual:false };
 
 if(!cafes.some(c=>c.id===state.cafeId)) state.cafeId=null;
@@ -482,6 +550,7 @@ const num = id => parseFloat(($('#'+id).value||'').replace(',','.'));
 /* ---------- café ---------- */
 function renderCafe(){
   const c = cafes.find(c=>c.id===state.cafeId);
+  const ph=src(c?.photo); $('#cafeBtn .ico').innerHTML = ph ? `<img src="${esc(ph)}" alt="">` : '☕';
   if(!c){ $('#cafeName').textContent='Escolher café'; $('#cafeMeta').textContent='toque para cadastrar'; $('#last').hidden=true; return; }
   $('#cafeName').textContent = c.name;
   const d = days(c.roastDate);
@@ -506,7 +575,8 @@ function cafeRow(c){
   const d=days(c.roastDate), f=fresh(d), n=shots.filter(s=>s.cafeId===c.id).length;
   const meta=[c.roaster, d!=null?d+' dias de torra':null, n?n+' dose'+(n>1?'s':''):null].filter(Boolean).join(' · ');
   const row=document.createElement('div'); row.className='crow'+(c.id===state.cafeId?' on':'');
-  row.innerHTML=`<button class="pick"><div><b>${esc(c.name)}</b>${f&&!c.done?` <span class="pill ${f[1]}">${f[0]}</span>`:''}<br><small>${esc(meta)}</small></div></button><button class="edit" aria-label="Editar ${esc(c.name)}">Editar</button>`;
+  const ph=src(c.photo);
+  row.innerHTML=`<button class="pick">${ph?`<img class="thumb" src="${esc(ph)}" alt="">`:''}<div><b>${esc(c.name)}</b>${f&&!c.done?` <span class="pill ${f[1]}">${f[0]}</span>`:''}<br><small>${esc(meta)}</small></div></button><button class="edit" aria-label="Editar ${esc(c.name)}">Editar</button>`;
   row.querySelector('.edit').onclick=()=>openCafeEdit(c);
   return row;
 }
@@ -527,6 +597,7 @@ function openCafeEdit(c){
   $('#ce-save').textContent = c ? 'Salvar' : 'Adicionar';
   $('#ce-name').value=c?.name||''; $('#ce-roaster').value=c?.roaster||''; $('#ce-date').value=c?.roastDate||'';
   $('#ce-bag').value=c?.bag||''; $('#ce-notes').value=c?.notes||''; setRoast(c?.roast||'Média');
+  ce.photo=c?.photo||null; ce.barcode=c?.barcode||null; ce.token++; renderCePhoto(); ceMsg(null);
   $('#ce-done').checked=!!c?.done; $('#ce-doneRow').hidden=!c;
   const mine=c?shots.filter(s=>s.cafeId===c.id):[];
   $('#ce-del').hidden=!c||mine.length>0;
@@ -541,11 +612,91 @@ function openCafeEdit(c){
 }
 $('#cafeBtn').onclick = openCafes;
 $('#cafeNew').onclick = ()=>openCafeEdit(null);
-$('#ce-cancel').onclick = ()=>{ close('#cafeEdit'); openCafes(); };
-$('#ce-save').onclick = ()=>{
+$('#ce-cancel').onclick = ()=>{ ce.token++; close('#cafeEdit'); openCafes(); };
+
+/* ---------- foto do pacote + código de barras ---------- */
+const ce = { photo:null, barcode:null, token:0 };
+function renderCePhoto(){ const p=src(ce.photo); $('#ce-photoRow').hidden=!p; $('#ce-photoLbl').textContent=p?'Trocar foto':'Foto do pacote'; if(p) $('#ce-photoPrev').src=p; else $('#ce-photoPrev').removeAttribute('src'); }
+function ceMsg(title,body){ const m=$('#ce-msg'); m.hidden=!title; if(title) m.innerHTML=`<b>${esc(title)}</b>${esc(body||'')}`; }
+$('#ce-photo').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  try{ ce.photo=await readImage(f); renderCePhoto(); }catch(_){ alert('Não deu para ler essa imagem.'); } };
+$('#ce-photoDel').onclick=()=>{ ce.photo=null; renderCePhoto(); };
+const setIfEmpty=(id,v)=>{ if(v!=null&&v!==''&&!$('#'+id).value.trim()) $('#'+id).value=v; };
+const parseQty=q=>{ const m=/([\d.,]+)\s*(kg|g)\b/i.exec(q||''); if(!m) return null; const n=parseFloat(m[1].replace(',','.'))*(m[2].toLowerCase()==='kg'?1000:1); return n>0?Math.round(n):null; };
+async function lookup(raw){
+  const code=String(raw).replace(/\D/g,''); if(code.length<6) return false;
+  ce.barcode=code; const my=++ce.token;
+  const known=cafes.filter(c=>c.barcode===code&&c!==editing).at(-1);
+  if(known){
+    setIfEmpty('ce-name',known.name); setIfEmpty('ce-roaster',known.roaster); setIfEmpty('ce-bag',known.bag); setIfEmpty('ce-notes',known.notes);
+    if(!editing&&known.roast) setRoast(known.roast);
+    if(!ce.photo&&known.photo){ ce.photo=known.photo; renderCePhoto(); }
+    ceMsg('Vocês já tomaram esse café','Preenchi com o pacote anterior. Só falta a data de torra deste pacote.');
+    if(!$('#ce-date').value) $('#ce-date').focus();
+    return true;
+  }
+  ceMsg('Buscando o código '+code+'…','');
+  try{
+    const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}?fields=product_name,product_name_pt,brands,quantity,image_front_url`);
+    const j=r.ok?await r.json():null; if(my!==ce.token) return true;
+    const p=j?.status===1?j.product:null;
+    if(p&&(p.product_name_pt||p.product_name)){
+      setIfEmpty('ce-name',p.product_name_pt||p.product_name); setIfEmpty('ce-roaster',(p.brands||'').split(',')[0].trim()); setIfEmpty('ce-bag',parseQty(p.quantity));
+      const ok='Confira nome, marca e peso. Torra, notas e data de torra ficam com vocês.';
+      if(!ce.photo&&p.image_front_url){ ceMsg('Achei esse café',ok+' Baixando a foto…');
+        try{ const im=await fetch(p.image_front_url); const d=await readImage(await im.blob()); if(my===ce.token&&!ce.photo){ ce.photo=d; renderCePhoto(); } }catch(_){}
+        if(my!==ce.token) return true; }
+      ceMsg('Achei esse café',ok);
+    } else ceMsg('Não conhecemos esse café ainda',`Código ${code} guardado. Preencha e tire uma foto do pacote: da próxima vez ele já vem preenchido.`);
+  }catch(_){ if(my===ce.token) ceMsg('Sem internet para buscar',`Código ${code} guardado. Preencha à mão: da próxima vez ele já vem preenchido.`); }
+  return true;
+}
+let scan={stream:null,timer:0,det:null,sess:0};
+async function getDetector(){
+  if(scan.det) return scan.det;
+  const fmts=['ean_13','ean_8','upc_a','upc_e','code_128','qr_code'];
+  if('BarcodeDetector' in window){ try{ if((await BarcodeDetector.getSupportedFormats()).includes('ean_13')) return scan.det=new BarcodeDetector({formats:fmts}); }catch(_){} }
+  const m=await import('https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/ponyfill/+esm');
+  return scan.det=new m.BarcodeDetector({formats:fmts});
+}
+function stopScan(){ scan.sess++; clearTimeout(scan.timer); scan.timer=0; scan.stream?.getTracks().forEach(t=>t.stop()); scan.stream=null; $('#scanVideo').srcObject=null; }
+function closeScan(){ stopScan(); close('#scanSheet'); }
+$('#ce-scan').onclick=async()=>{
+  $('#scanCode').value=''; $('#scanHint').textContent='Abrindo a câmera…'; open('#scanSheet');
+  const v=$('#scanVideo'); stopScan(); const sess=scan.sess; let gum;
+  try{
+    if(!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('sem câmera'),{name:'NotFoundError'});
+    gum=navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}},audio:false});
+    const [det,stream]=await Promise.all([getDetector(), gum]);
+    if(sess!==scan.sess||!$('#scanSheet').classList.contains('show')){ stream.getTracks().forEach(t=>t.stop()); return; }
+    scan.stream=stream; v.srcObject=stream; await v.play().catch(()=>{});
+    $('#scanHint').textContent='Aponte para o código de barras do pacote';
+    const tick=async()=>{ if(!scan.stream||sess!==scan.sess) return;
+      try{ const r=v.readyState>=2?await det.detect(v):[]; const hit=r.find(x=>x.rawValue&&/\d{6,}/.test(x.rawValue.replace(/\D/g,'')));
+        if(hit&&scan.stream&&sess===scan.sess){ navigator.vibrate?.(60); closeScan(); lookup(hit.rawValue); return; } }catch(_){}
+      scan.timer=setTimeout(tick,200); };
+    tick();
+  }catch(e){
+    gum?.then(st=>st.getTracks().forEach(t=>t.stop()),()=>{}); // detector falhou: não deixa a câmera ligada
+    if(sess!==scan.sess) return; stopScan();
+    $('#scanHint').textContent = e?.name==='NotAllowedError' ? 'Sem acesso à câmera. Libere em Ajustes › Safari › Câmera, ou digite os números abaixo.'
+      : e?.name==='NotFoundError'||e?.name==='NotReadableError' ? 'Não achei a câmera. Digite os números abaixo.'
+      : 'Não deu para abrir o leitor (precisa de internet na primeira vez). Digite os números abaixo.';
+  }
+};
+$('#scanOk').onclick=()=>{ const v=$('#scanCode').value; if(v.replace(/\D/g,'').length<6){ $('#scanHint').textContent='Digite os números que ficam embaixo das barras (8 a 13).'; $('#scanCode').focus(); return; } closeScan(); lookup(v); };
+$('#scanCode').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#scanOk').click(); });
+$('#scanCancel').onclick=closeScan;
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&$('#scanSheet').classList.contains('show')) closeScan(); });
+let ceBusy=false;
+$('#ce-save').onclick = async()=>{
   const name=$('#ce-name').value.trim(); if(!name){ $('#ce-name').focus(); return; }
+  if(ceBusy) return; ceBusy=true; try{
   const bag=parseInt($('#ce-bag').value,10);
-  const data={ name, roaster:$('#ce-roaster').value.trim(), roastDate:$('#ce-date').value, roast:ceRoast, notes:$('#ce-notes').value.trim(), bag: bag>0?bag:null };
+  let photo=ce.photo;
+  if(photo?.startsWith('data:')){ const k='c:'+uid(); try{ await savePhotos([[k,photo]]); photo=k; }catch(_){ /* fica inline */ } }
+  const data={ name, roaster:$('#ce-roaster').value.trim(), roastDate:$('#ce-date').value, roast:ceRoast, notes:$('#ce-notes').value.trim(), bag: bag>0?bag:null, photo:photo||null, barcode:ce.barcode||null };
+  ce.token++;
   if(editing){
     Object.assign(editing,data,{done:$('#ce-done').checked});
     if(editing.done && state.cafeId===editing.id){ state.cafeId=null; LS.set('lastCafe',null); }
@@ -553,6 +704,7 @@ $('#ce-save').onclick = ()=>{
     const c={ id:Date.now().toString(36), ...data }; cafes.push(c); state.cafeId=c.id; LS.set('lastCafe',c.id); prefill();
   }
   LS.set('cafes',cafes); close('#cafeEdit'); renderCafe(); validate(); if(editing) openCafes();
+  } finally { ceBusy=false; }
 };
 $('#ce-del').onclick = ()=>{
   const c=editing, i=cafes.indexOf(c); cafes.splice(i,1); LS.set('cafes',cafes);
@@ -567,7 +719,7 @@ function toast(msg,undo){
   clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true,6000);
 }
 const open = s=>$(s).classList.add('show'), close = s=>$(s).classList.remove('show');
-$$('.sheet-bg').forEach(bg=>bg.addEventListener('click',e=>{ if(e.target!==bg) return; bg.classList.remove('show'); if(bg.id==='resSheet') reset(); }));
+$$('.sheet-bg').forEach(bg=>bg.addEventListener('click',e=>{ if(e.target!==bg) return; bg.classList.remove('show'); if(bg.id==='resSheet') reset(); if(bg.id==='scanSheet') stopScan(); if(bg.id==='cafeEdit') ce.token++; }));
 
 /* ---------- quem ---------- */
 /* ---------- dose do dia ---------- */
@@ -619,12 +771,9 @@ $$('.chips').forEach(g=>{
   $('#scales').insertAdjacentHTML('beforeend',`<label class="scale"><span>${l}</span><input type="range" min="0" max="5" value="0" data-k="${k}"><output>–</output></label>`);
 });
 $$('#scales input').forEach(r=>r.oninput=()=>r.nextElementSibling.textContent=r.value>0?r.value:'–');
-$('#photo').onchange=e=>{
-  const f=e.target.files[0]; if(!f) return;
-  const img=new Image(); img.onload=()=>{ const c=document.createElement('canvas'), s=Math.min(1,640/Math.max(img.width,img.height));
-    c.width=img.width*s; c.height=img.height*s; c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    state.photo=c.toDataURL('image/jpeg',.7); $('#photoPrev').src=state.photo; $('#photoPrev').hidden=false; };
-  img.src=URL.createObjectURL(f); img.addEventListener('load',()=>URL.revokeObjectURL(img.src));
+$('#photo').onchange=async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  try{ state.photo=await readImage(f); $('#photoPrev').src=state.photo; $('#photoPrev').hidden=false; }catch(_){ alert('Não deu para ler essa imagem.'); }
 };
 
 /* ---------- salvar ---------- */
@@ -653,7 +802,8 @@ function advice(s){
   if(r>2.6) return ['Passou do ponto',`Proporção 1:${fmt(r)} é longa. Corte antes, perto de ${fmt(s.dose*2,0)} g.`];
   return ['Água pode estar quente demais','Se acabou de esquentar, faça uma descarga de 3–4 s logo antes. Ou moa 1 clique mais grosso.'];
 }
-$('#save').onclick=()=>{
+$('#save').onclick=async()=>{
+  if($('#save').disabled) return; $('#save').disabled=true;
   const s={ id:Date.now().toString(36), at:new Date().toISOString(), cafeId:state.cafeId, who:state.who,
     clicks:num('clicks'), rdt:$('#rdt').checked, dose:num('dose'), yield:num('yield'), time:num('time'),
     seq:state.seq, taste:state.taste, rating:state.rating, ...state.chips, photo:state.photo };
@@ -664,11 +814,12 @@ $('#save').onclick=()=>{
   });
   Object.keys(s).forEach(k=>{ if(Array.isArray(s[k]) && !s[k].length) delete s[k]; });
   if(s.photo==null) delete s.photo;
+  else { try{ await savePhotos([['p:'+s.id,s.photo]]); s.photo='p:'+s.id; }catch(_){ /* fica inline */ } }
   if(Number.isNaN(s.clicks)) s.clicks=null;
   shots.push(s);
   try{ LS.set('shots',shots); }catch(e){
     try{ delete s.photo; LS.set('shots',shots); alert('Memória cheia: a dose foi salva sem a foto.'); }
-    catch(e2){ shots.pop(); alert('Memória cheia: não deu para salvar a dose.'); return; }
+    catch(e2){ shots.pop(); alert('Memória cheia: não deu para salvar a dose.'); validate(); return; }
   }
   const [t,body]=advice(s), c=cafes.find(c=>c.id===s.cafeId);
   $('#resBody').innerHTML=`
@@ -747,7 +898,7 @@ function renderHist(){
       <div class="emo">${emo[s.taste]||'☕'}</div>
       <div class="main"><b>${fmt(s.dose)} → ${fmt(s.yield)} g · ${s.time}s</b><span>1:${fmt(s.yield/s.dose)} · ${s.clicks??'?'} cliques · ${esc(s.who)}</span></div>
       <div class="rt"><i>${stars(s.rating)}</i>${hora}</div></summary>
-      <div class="more">${s.photo?`<img src="${esc(s.photo)}" alt="">`:''}<dl>${extra}</dl>
+      <div class="more">${src(s.photo)?`<img src="${esc(src(s.photo))}" alt="">`:''}<dl>${extra}</dl>
       <div class="acts"><button data-a="use">Repetir esta</button><button data-a="del" class="del">Apagar</button></div></div></details>`;
   });
   $('#hList').innerHTML=html;
@@ -840,7 +991,7 @@ function renderBkStatus(){
   $('#bkOpen').classList.toggle('late',bkLate());
 }
 function renderBk(){
-  const l=LS.get('lastBackup',null), fotos=shots.filter(s=>s.photo).length;
+  const l=LS.get('lastBackup',null), fotos=[...shots,...cafes].filter(x=>src(x.photo)).length;
   $('#bkCard').className='bkcard'+(bkLate()?' late':'');
   $('#bkCard').innerHTML=`<b>${shots.length} dose${shots.length===1?'':'s'} · ${cafes.length} café${cafes.length===1?'':'s'}${fotos?` · ${fotos} foto${fotos>1?'s':''}`:''}</b>
     <span>${l?`Último backup: ${ago(l)}`:'Nenhum backup feito ainda'}${bkLate()?' · vale fazer um agora':''}</span>`;
@@ -857,7 +1008,8 @@ async function deliver(blob,name){
   setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000); return true;
 }
 $('#bkSave').onclick=async()=>{
-  const data={ app:'diario-expresso', version:1, exportedAt:new Date().toISOString(), cafes, shots };
+  const photos={}; [...shots,...cafes].forEach(x=>{ if(x.photo&&!x.photo.startsWith('data:')&&PH.has(x.photo)) photos[x.photo]=PH.get(x.photo); });
+  const data={ app:'diario-expresso', version:2, exportedAt:new Date().toISOString(), cafes, shots, photos };
   const ok=await deliver(new Blob([JSON.stringify(data)],{type:'application/json'}),`mole-cafe-${stamp()}.json`);
   if(ok){ try{ LS.set('lastBackup',new Date().toISOString()); }catch(_){} renderBk(); }
 };
@@ -879,13 +1031,25 @@ const cleanShot = s => { if(!s||typeof s!=='object'||s.id==null||isNaN(new Date(
   const o={...s, id:String(s.id), at:new Date(s.at).toISOString()};
   NUMK.forEach(k=>{ if(o[k]==null) return; const n=Number(o[k]); if(Number.isFinite(n)) o[k]=n; else delete o[k]; });
   if(o.rating!=null) o.rating=Math.max(0,Math.min(5,Math.round(o.rating)));
-  if(o.photo!=null && !(typeof o.photo==='string'&&o.photo.startsWith('data:image/'))) delete o.photo;
+  if(!okPhoto(o.photo)) delete o.photo;
   return o; };
-const cleanCafe = c => c&&typeof c==='object'&&c.id!=null ? {...c, id:String(c.id), name:String(c.name??'Café')} : null;
+const okPhoto = v => v==null ? true : typeof v==='string' && (v.startsWith('data:image/') || /^[pc]:[\w-]{1,40}$/.test(v));
+const cleanCafe = c => { if(!c||typeof c!=='object'||c.id==null) return null;
+  const o={...c, id:String(c.id), name:String(c.name??'Café')};
+  if(!okPhoto(o.photo)) delete o.photo;
+  if(o.barcode!=null){ const b=String(o.barcode).replace(/\D/g,''); if(b.length>=6) o.barcode=b; else delete o.barcode; }
+  return o; };
+// Fotos do backup vão para o IndexedDB; fotos inline (backup antigo) viram chave.
+async function storeImported(d){
+  const ent=Object.entries(d.photos&&typeof d.photos==='object'?d.photos:{}).filter(([k,v])=>/^[pc]:[\w-]{1,40}$/.test(k)&&typeof v==='string'&&v.startsWith('data:image/'));
+  const inl=[...d.shots.filter(s=>s.photo?.startsWith('data:')).map(s=>[s,'p:'+s.id]), ...d.cafes.filter(c=>c.photo?.startsWith('data:')).map(c=>[c,'c:'+uid()])];
+  try{ await savePhotos([...ent, ...inl.map(([x,k])=>[k,x.photo])]); inl.forEach(([x,k])=>x.photo=k); }catch(_){ /* fica inline */ }
+}
 $('#bkFile').onchange=async e=>{
   const f=e.target.files[0]; e.target.value=''; if(!f) return;
   let d; try{ d=JSON.parse(await f.text()); }catch(_){ d=null; }
   if(d&&Array.isArray(d.cafes)&&Array.isArray(d.shots)){ d.cafes=d.cafes.map(cleanCafe).filter(Boolean); d.shots=d.shots.map(cleanShot).filter(Boolean); }
+  if(d&&d.app==='diario-expresso'&&Array.isArray(d.cafes)&&Array.isArray(d.shots)) await storeImported(d);
   const ask=$('#bkAsk'); ask.hidden=false;
   if(!d||d.app!=='diario-expresso'||!Array.isArray(d.cafes)||!Array.isArray(d.shots)){
     ask.innerHTML='<b>Esse arquivo não é um backup do Mole Café.</b><span>Escolha o arquivo .json salvo pelo botão "Salvar backup".</span>'; return;
@@ -910,7 +1074,7 @@ $('#bkFile').onchange=async e=>{
 };
 $('#bkOpen').onclick=()=>{ renderBk(); open('#bkSheet'); };
 
-renderWho(); renderSeq(); renderCafe(); prefill(); validate(); renderBkStatus();
+renderWho(); renderSeq(); renderCafe(); prefill(); validate(); renderBkStatus(); bootPhotos();
 })();
 </script>
 </body>
